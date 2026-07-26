@@ -208,6 +208,22 @@ local function registry_contains(registry, id)
     return false
 end
 
+local function queue_pending_schema(schema, encoded)
+    if not shared_set(client.prefix .. "PendingManifest." .. schema.id, encoded) then
+        return false, "could not publish the pending option schema"
+    end
+    local registry_key = client.prefix .. "PendingRegistry"
+    local registry = shared_get(registry_key)
+    registry = type(registry) == "string" and registry or ""
+    if not registry_contains(registry, schema.id) then
+        registry = registry .. (registry == "" and "" or "\n") .. schema.id
+        if not shared_set(registry_key, registry) then
+            return false, "could not publish the pending framework registry"
+        end
+    end
+    return true
+end
+
 function client.available()
     return tonumber(shared_get(client.prefix .. "ApiVersion")) == client.api_version
         and type(shared_get(client.prefix .. "Session")) == "string"
@@ -225,17 +241,18 @@ function client.register(schema)
         client.last_error = "schema.options must contain at least one option"
         return nil, client.last_error
     end
-    local session = shared_get(client.prefix .. "Session")
-    if type(session) ~= "string" or session == "" then
-        client.last_error = "Mod Options Framework is not available in this session"
-        return nil, client.last_error
-    end
-    client.session = session
     local encoded_ok, encoded = pcall(json.encode, schema)
     if not encoded_ok then
         client.last_error = tostring(encoded)
         return nil, client.last_error
     end
+    local session = shared_get(client.prefix .. "Session")
+    if type(session) ~= "string" or session == "" then
+        local queued, queue_error = queue_pending_schema(schema, encoded)
+        client.last_error = queued and "queued" or queue_error
+        return nil, client.last_error
+    end
+    client.session = session
     if not shared_set(
         client.prefix .. "Manifest." .. session .. "." .. schema.id,
         encoded

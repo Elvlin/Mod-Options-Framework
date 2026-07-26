@@ -64,6 +64,6 @@ responsible for server authority, validation, permissions, and replication.
 
 UE4SS Lua framework. This is not a PAK, LogicMod, or PalSchema mod.
 
-**Current version:** 0.1.1
+**Current version:** 0.1.2
 
 **Author:** Elv原则

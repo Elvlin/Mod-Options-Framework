@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Added one-time pending registration so required and optional consumer mods
+  appear regardless of whether they load before or after the framework.
+- Pending schemas are consumed and cleared without polling or timers.
+
 ## 0.1.1
 
 - Added optional cross-field constraints for related settings.

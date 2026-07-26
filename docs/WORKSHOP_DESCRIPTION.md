@@ -2,6 +2,11 @@ Mod Options Framework is a reusable in-game configuration framework for Palworld
 
 It adds one **Mod Options** entry to Palworld's existing Esc menu. Compatible mods appear in a paged list and receive their own native-style settings pages.
 
+## v0.1.2
+
+- Required and optional consumer mods now register correctly regardless of whether they load before or after the framework.
+- Registration remains event-driven with no polling or timers.
+
 ## Features
 
 - One shared Esc-menu entry instead of every mod injecting another button.

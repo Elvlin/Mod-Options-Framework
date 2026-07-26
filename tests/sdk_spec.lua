@@ -189,4 +189,20 @@ local unchanged_generation, unchanged = options.sync(generation)
 assert(unchanged_generation == 1)
 assert(unchanged == false)
 
+shared["PalModOptions.V1.Session"] = nil
+shared["PalModOptions.V1.ApiVersion"] = nil
+local pending_settings, pending_error = options.register({
+    id = "PendingBeforeFramework",
+    title = "Pending Before Framework",
+    version = 1,
+    apply_mode = "event",
+    options = {
+        { key = "enabled", type = "boolean", default = true },
+    },
+})
+assert(pending_settings == nil)
+assert(pending_error == "queued")
+assert(shared["PalModOptions.V1.PendingRegistry"] == "PendingBeforeFramework")
+assert(type(shared["PalModOptions.V1.PendingManifest.PendingBeforeFramework"]) == "string")
+
 print("Mod Options Framework SDK specification passed")

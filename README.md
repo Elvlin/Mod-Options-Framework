@@ -68,8 +68,10 @@ A consumer must:
 1. Decide whether the framework is required or optional.
 2. Copy `PalModOptionsClient.lua` and `pmo_json.lua` into its `Scripts` folder.
 3. For a required integration, add `PalModOptions` after `UE4SS` in
-   `Info.json`. For an optional integration, require only `UE4SS` and guard
-   registration with `client.available()`.
+   `Info.json`; this guarantees installation/enablement, not runtime order.
+   For an optional integration, require only `UE4SS`. In both cases, call
+   `register` at startup; the SDK registers immediately when the framework is
+   available or queues the schema once when the framework loads later.
 4. Register a declarative schema and read the validated startup settings.
 5. Call `sync` only from gameplay/UI events the mod already owns.
 

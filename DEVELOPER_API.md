@@ -3,7 +3,7 @@
 API version: `1`
 
 This document defines the complete consumer contract for Mod Options Framework
-v0.1.1. A consumer is another UE4SS Lua mod that wants an in-game settings
+v0.1.2. A consumer is another UE4SS Lua mod that wants an in-game settings
 page.
 
 ## 1. Choose required or optional integration
@@ -22,10 +22,16 @@ PackageName to the consumer's `Info.json`:
 }
 ```
 
-The dependency is important for load order. Mod Options Framework establishes a
-new session registry before consumers register. UE4SS shared variables survive
-hot reload, so the session token prevents stale registrations from an earlier
-Lua state from appearing.
+The dependency guarantees that Mod Options Framework is installed and enabled;
+it does not require or enforce a particular UE4SS runtime order. Use the same
+startup registration shown below. If the consumer starts first, SDK v0.1.2
+publishes one pending schema for the framework to consume when its mod list is
+opened. If the framework starts first, registration is immediate.
+
+UE4SS shared variables survive hot reload, so the framework uses a session
+token for immediate registrations and clears pending entries after consuming
+them. This prevents stale registrations from an earlier Lua state from
+appearing.
 
 After changing dependencies, perform a complete Palworld restart.
 
@@ -42,24 +48,28 @@ Mod Options Framework, require only UE4SS:
 }
 ```
 
-Package the SDK files described below and check availability before
-registration:
+Package the SDK files described below and call `register` during normal
+startup:
 
 ```lua
 local options = require("PalModOptionsClient")
 
-if options.available() then
-    -- Register the schema and apply its returned values.
-else
-    -- Keep the consumer's built-in defaults.
+local settings, registration_error = options.register(schema)
+if settings ~= nil then
+    apply_settings(settings)
+elseif registration_error ~= "queued" then
+    log(registration_error)
 end
 ```
 
-Without a hard dependency, load order is not guaranteed. Attempt registration
-at startup and, if still unavailable, retry only from an existing consumer
-event such as opening its operation page. Do not add a frame callback,
-recurring timer, actor scan, or settings poll. Framework absence or a
-registration failure must not block the consumer's normal gameplay operation.
+Runtime order is not guaranteed with either dependency pattern. If the
+consumer loads first, SDK v0.1.2 publishes one pending schema; the framework
+consumes and clears it when its mod list is opened. The consumer keeps its
+built-in defaults until an existing consumer event sees `options.available()`
+and completes its normal registration/sync. Do not add a frame callback,
+recurring timer, actor scan, or settings poll. For optional integration,
+framework absence or a registration failure must not block the consumer's
+normal gameplay operation.
 
 ## 2. Copy the SDK
 

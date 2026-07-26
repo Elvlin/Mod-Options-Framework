@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.1",
+    [string]$Version = "0.1.2",
     [string]$WorkshopPath = ""
 )
 
@@ -163,6 +163,9 @@ Assert-Contains $main 'initial_values' "One-time initial-value support is missin
 Assert-Contains $sdk 'PalModOptions.V1.' "SDK namespace is missing."
 Assert-Contains $sdk 'function client.register' "SDK registration API is missing."
 Assert-Contains $sdk 'function client.sync' "SDK synchronization API is missing."
+Assert-Contains $sdk 'PendingRegistry' "Load-order-safe pending registration is missing from the SDK."
+Assert-Contains $main 'PendingRegistry' "The framework does not consume pending registrations."
+Assert-Contains $main 'shared_set(pending_key, "")' "Pending manifests are not cleared after consumption."
 Assert-Contains $developerDocs '## 4. Option schema reference' `
     "Developer option schema reference is missing."
 Assert-Contains $developerDocs '## 7. Multiplayer contract' `

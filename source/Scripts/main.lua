@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.1"
+local MOD_VERSION = "0.1.2"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -512,6 +512,30 @@ local function discover_mods()
     PMO.registry_errors = {}
     local registry = shared_get(PMO.prefix .. "Registry." .. PMO.session)
     registry = type(registry) == "string" and registry or ""
+    local pending_registry = shared_get(PMO.prefix .. "PendingRegistry")
+    pending_registry = type(pending_registry) == "string" and pending_registry or ""
+    for id in pending_registry:gmatch("[^\r\n]+") do
+        if safe_identifier(id) then
+            local pending_key = PMO.prefix .. "PendingManifest." .. id
+            local pending_source = shared_get(pending_key)
+            if type(pending_source) == "string" and pending_source ~= "" then
+                local already_registered = false
+                for registered in registry:gmatch("[^\r\n]+") do
+                    if registered == id then
+                        already_registered = true
+                        break
+                    end
+                end
+                if not already_registered then
+                    registry = registry .. (registry == "" and "" or "\n") .. id
+                end
+                shared_set(PMO.prefix .. "Manifest." .. PMO.session .. "." .. id, pending_source)
+            end
+            shared_set(pending_key, "")
+        end
+    end
+    shared_set(PMO.prefix .. "PendingRegistry", "")
+    shared_set(PMO.prefix .. "Registry." .. PMO.session, registry)
     local seen = {}
     local discovered = {}
     for id in registry:gmatch("[^\r\n]+") do
