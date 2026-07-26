@@ -1,0 +1,291 @@
+[CmdletBinding()]
+param(
+    [string]$Version = "0.1.1",
+    [string]$WorkshopPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+$sourceRoot = Join-Path $projectRoot "source"
+$runtimeRoot = Join-Path $projectRoot "dist\PalModOptions"
+$archivePath = Join-Path $projectRoot "dist\PalModOptions-v$Version.zip"
+$manifestPath = Join-Path $projectRoot "dist\pal-mod-options-manifest.json"
+$infoPath = Join-Path $projectRoot "package\Info.json"
+$thumbnailSource = Join-Path $projectRoot "package\thumbnail.png"
+$expectedWorkshopId = "3771664251"
+$lockedAuthor = "Elv" + [char]0x539F + [char]0x5219
+
+function Assert-Contains(
+    [string]$Text,
+    [string]$Needle,
+    [string]$Message
+) {
+    if (-not $Text.Contains($Needle)) {
+        throw $Message
+    }
+}
+
+$required = @(
+    (Join-Path $sourceRoot "Scripts\main.lua"),
+    (Join-Path $sourceRoot "Scripts\localization.lua"),
+    (Join-Path $sourceRoot "Scripts\pmo_json.lua"),
+    (Join-Path $sourceRoot "Scripts\config\README.txt"),
+    (Join-Path $sourceRoot "enabled.txt"),
+    (Join-Path $projectRoot "sdk\PalModOptionsClient.lua"),
+    (Join-Path $projectRoot "README.md"),
+    (Join-Path $projectRoot "DEVELOPER_API.md"),
+    (Join-Path $projectRoot "docs\WORKSHOP_DESCRIPTION.md"),
+    $infoPath,
+    $thumbnailSource,
+    $archivePath,
+    $manifestPath
+)
+foreach ($path in $required) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Missing framework artifact: $path"
+    }
+}
+
+$info = Get-Content -LiteralPath $infoPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($info.ModName -ne "Mod Options Framework" `
+    -or $info.PackageName -ne "PalModOptions" `
+    -or $info.Version -ne $Version `
+    -or $info.MinRevision -ne 100619) {
+    throw "Framework metadata identity, version, or minimum revision is incorrect."
+}
+if ($info.Author -ne $lockedAuthor) {
+    throw "Framework author does not match the locked release identity."
+}
+if ((@($info.Dependencies) -join ",") -ne "UE4SS") {
+    throw "Framework dependencies must contain only UE4SS."
+}
+if (@($info.InstallRule).Count -ne 2) {
+    throw "Framework must provide one client and one server Lua install rule."
+}
+foreach ($rule in @($info.InstallRule)) {
+    if ($rule.Type -ne "Lua" `
+        -or (@($rule.Targets) -join ",") -ne "./Scripts,./enabled.txt") {
+        throw "Unexpected framework install rule."
+    }
+}
+
+$expectedRuntimeEntries = @(
+    "Scripts/config/README.txt",
+    "Scripts/localization.lua",
+    "Scripts/main.lua",
+    "Scripts/pmo_json.lua",
+    "enabled.txt"
+) | Sort-Object
+$runtimePrefix = $runtimeRoot.TrimEnd('\') + '\'
+$actualRuntimeEntries = Get-ChildItem -LiteralPath $runtimeRoot -Recurse -File -Force |
+    ForEach-Object {
+        $_.FullName.Substring($runtimePrefix.Length).Replace('\', '/')
+    } |
+    Sort-Object
+if (($expectedRuntimeEntries -join ",") -ne ($actualRuntimeEntries -join ",")) {
+    throw "Expanded runtime has unexpected files: $($actualRuntimeEntries -join ', ')"
+}
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+try {
+    $archiveEntries = @(
+        $archive.Entries |
+            Where-Object { $_.Name -ne "" } |
+            ForEach-Object { $_.FullName.Replace('\', '/') } |
+            Sort-Object
+    )
+    if (($expectedRuntimeEntries -join ",") -ne ($archiveEntries -join ",")) {
+        throw "Runtime ZIP differs from the expanded runtime: $($archiveEntries -join ', ')"
+    }
+} finally {
+    $archive.Dispose()
+}
+
+$luaFiles = @(
+    (Join-Path $sourceRoot "Scripts\main.lua"),
+    (Join-Path $sourceRoot "Scripts\localization.lua"),
+    (Join-Path $sourceRoot "Scripts\pmo_json.lua"),
+    (Join-Path $projectRoot "sdk\PalModOptionsClient.lua")
+)
+foreach ($luaPath in $luaFiles) {
+    & npx --yes luaparse@0.3.1 --scope $luaPath | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Lua parse failed: $luaPath"
+    }
+}
+
+Push-Location (Join-Path $projectRoot "tests")
+try {
+    foreach ($spec in @(
+        "json_spec.lua",
+        "sdk_spec.lua",
+        "localization_spec.lua"
+    )) {
+        $specOutput = @(& npx --yes --package=fengari-node-cli fengari $spec 2>&1)
+        $specOutput | Write-Output
+        if ($LASTEXITCODE -ne 0 `
+            -or (($specOutput | Out-String) -match "stack traceback|node\.exe :")) {
+            throw "$spec failed with exit $LASTEXITCODE."
+        }
+    }
+} finally {
+    Pop-Location
+}
+
+$main = Get-Content -LiteralPath (Join-Path $sourceRoot "Scripts\main.lua") `
+    -Raw -Encoding UTF8
+$sdk = Get-Content -LiteralPath (Join-Path $projectRoot "sdk\PalModOptionsClient.lua") `
+    -Raw -Encoding UTF8
+$developerDocs = Get-Content -LiteralPath (Join-Path $projectRoot "DEVELOPER_API.md") `
+    -Raw -Encoding UTF8
+$readme = Get-Content -LiteralPath (Join-Path $projectRoot "README.md") `
+    -Raw -Encoding UTF8
+
+if (($main | Select-String -Pattern "NotifyOnNewObject\(" -AllMatches).Matches.Count -ne 1) {
+    throw "The framework must own exactly one new-object notification."
+}
+if ($main.Contains("LoopAsync(") -or $main.Contains("ForEachUObject(") `
+    -or $sdk.Contains("LoopAsync(") -or $sdk.Contains("ForEachUObject(")) {
+    throw "The framework and SDK must not poll or scan actors."
+}
+Assert-Contains $main 'attempt < 4' "Menu injection retry is not bounded."
+Assert-Contains $main 'RegisterLoadMapPreHook' "Map lifecycle cleanup is missing."
+Assert-Contains $main 'type(RestartMod) == "function"' "restart_mod support is missing."
+Assert-Contains $main '"boolean"' "Boolean controls are missing."
+Assert-Contains $main '"integer"' "Integer controls are missing."
+Assert-Contains $main '"number"' "Number controls are missing."
+Assert-Contains $main '"enum"' "Enum controls are missing."
+Assert-Contains $main '"text"' "Text controls are missing."
+Assert-Contains $main '"section"' "Section controls are missing."
+Assert-Contains $main 'validate_constraints' "Cross-field constraint validation is missing."
+Assert-Contains $main 'initial_values' "One-time initial-value support is missing."
+Assert-Contains $sdk 'PalModOptions.V1.' "SDK namespace is missing."
+Assert-Contains $sdk 'function client.register' "SDK registration API is missing."
+Assert-Contains $sdk 'function client.sync' "SDK synchronization API is missing."
+Assert-Contains $developerDocs '## 4. Option schema reference' `
+    "Developer option schema reference is missing."
+Assert-Contains $developerDocs '## 7. Multiplayer contract' `
+    "Developer multiplayer contract is missing."
+Assert-Contains $developerDocs '### Cross-field constraints' `
+    "Developer constraint documentation is missing."
+Assert-Contains $developerDocs '`initial_values`' `
+    "Developer migration-seed documentation is missing."
+Assert-Contains $developerDocs 'No polling' `
+    "Developer performance guidance is missing."
+Assert-Contains $readme 'all 17 Palworld interface locales' `
+    "Player documentation does not disclose localization coverage."
+
+$forbiddenDataExecution = @("load" + "(", "loadstring" + "(", "dofile" + "(")
+foreach ($needle in $forbiddenDataExecution) {
+    if ($main.Contains($needle) `
+        -or (Get-Content -LiteralPath (Join-Path $sourceRoot "Scripts\pmo_json.lua") `
+            -Raw -Encoding UTF8).Contains($needle)) {
+        throw "Executable manifest/data loading is forbidden: $needle"
+    }
+}
+
+$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 |
+    ConvertFrom-Json
+if ($manifest.Package -ne "PalModOptions" `
+    -or $manifest.Version -ne $Version `
+    -or [string]$manifest.WorkshopId -ne $expectedWorkshopId) {
+    throw "Release manifest identity is incorrect."
+}
+foreach ($entry in @($manifest.Files)) {
+    $path = Join-Path $runtimeRoot ($entry.Path.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Manifest references a missing runtime file: $($entry.Path)"
+    }
+    $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    if ($hash -ne $entry.SHA256 -or (Get-Item -LiteralPath $path).Length -ne $entry.Size) {
+        throw "Manifest mismatch for $($entry.Path)"
+    }
+}
+
+if ($WorkshopPath -ne "") {
+    $workshopRoot = [System.IO.Path]::GetFullPath($WorkshopPath)
+    $workshopJsonPath = Join-Path $workshopRoot ".workshop.json"
+    $workshop = Get-Content -LiteralPath $workshopJsonPath -Raw -Encoding UTF8 |
+        ConvertFrom-Json
+    if ([string]$workshop.publishedfileid -ne $expectedWorkshopId) {
+        throw "Staged Workshop item ID is incorrect."
+    }
+    $stagedInfo = Get-Content -LiteralPath (Join-Path $workshopRoot "Info.json") `
+        -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($stagedInfo.PackageName -ne "PalModOptions" `
+        -or $stagedInfo.Version -ne $Version `
+        -or $stagedInfo.Author -ne $lockedAuthor) {
+        throw "Staged Workshop metadata is incorrect."
+    }
+    $stagedRequired = @(
+        ".workshop.json",
+        "thumbnail.png",
+        "Info.json",
+        "enabled.txt",
+        "Scripts\main.lua",
+        "Scripts\localization.lua",
+        "Scripts\pmo_json.lua",
+        "README.md",
+        "DEVELOPER_API.md",
+        "WORKSHOP_DESCRIPTION.md",
+        "description.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "DeveloperSDK\PalModOptionsClient.lua",
+        "DeveloperSDK\pmo_json.lua"
+    )
+    foreach ($relativePath in $stagedRequired) {
+        if (-not (Test-Path -LiteralPath (Join-Path $workshopRoot $relativePath) `
+            -PathType Leaf)) {
+            throw "Staged Workshop file is missing: $relativePath"
+        }
+    }
+    $nestedInfo = @(
+        Get-ChildItem -LiteralPath $workshopRoot -Recurse -Filter "Info.json" -File |
+            Where-Object {
+                $_.FullName -ne (Join-Path $workshopRoot "Info.json")
+            }
+    )
+    if ($nestedInfo.Count -ne 0) {
+        throw "Workshop staging must not contain nested mod packages: $($nestedInfo.FullName -join ', ')"
+    }
+    foreach ($relativePath in @(
+        "Scripts\main.lua",
+        "Scripts\localization.lua",
+        "Scripts\pmo_json.lua",
+        "enabled.txt"
+    )) {
+        $stagedHash = (Get-FileHash `
+            -LiteralPath (Join-Path $workshopRoot $relativePath) `
+            -Algorithm SHA256).Hash
+        $sourceHash = (Get-FileHash `
+            -LiteralPath (Join-Path $sourceRoot $relativePath) `
+            -Algorithm SHA256).Hash
+        if ($stagedHash -ne $sourceHash) {
+            throw "Staged runtime differs from source: $relativePath"
+        }
+    }
+
+    Add-Type -AssemblyName System.Drawing
+    $thumbnail = [System.Drawing.Image]::FromFile(
+        (Join-Path $workshopRoot "thumbnail.png")
+    )
+    try {
+        if ($thumbnail.RawFormat.Guid `
+            -ne [System.Drawing.Imaging.ImageFormat]::Png.Guid `
+            -or $thumbnail.Width -ne $thumbnail.Height `
+            -or $thumbnail.Width -lt 512) {
+            throw "Workshop thumbnail must be a square PNG at least 512px wide."
+        }
+    } finally {
+        $thumbnail.Dispose()
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $workshopRoot "thumbnail.png") `
+            -Algorithm SHA256).Hash `
+        -ne (Get-FileHash -LiteralPath $thumbnailSource -Algorithm SHA256).Hash) {
+        throw "Staged Workshop thumbnail differs from package/thumbnail.png."
+    }
+}
+
+Write-Output "Mod Options Framework v$Version verification passed."

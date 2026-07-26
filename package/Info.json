@@ -1,0 +1,34 @@
+{
+  "ModName": "Mod Options Framework",
+  "PackageName": "PalModOptions",
+  "Thumbnail": "thumbnail.png",
+  "Version": "0.1.1",
+  "DebugMode": false,
+  "MinRevision": 100619,
+  "Author": "Elv原则",
+  "Dependencies": [
+    "UE4SS"
+  ],
+  "Tags": [
+    "UE4SS",
+    "Framework",
+    "User Interface"
+  ],
+  "InstallRule": [
+    {
+      "Type": "Lua",
+      "Targets": [
+        "./Scripts",
+        "./enabled.txt"
+      ]
+    },
+    {
+      "Type": "Lua",
+      "IsServer": true,
+      "Targets": [
+        "./Scripts",
+        "./enabled.txt"
+      ]
+    }
+  ]
+}
