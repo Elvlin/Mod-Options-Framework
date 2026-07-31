@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.2",
+    [string]$Version = "0.1.7",
     [string]$WorkshopPath = ""
 )
 
@@ -56,8 +56,8 @@ if ($info.ModName -ne "Mod Options Framework" `
 if ($info.Author -ne $lockedAuthor) {
     throw "Framework author does not match the locked release identity."
 }
-if ((@($info.Dependencies) -join ",") -ne "UE4SS") {
-    throw "Framework dependencies must contain only UE4SS."
+if ((@($info.Dependencies) -join ",") -ne "UE4SSExperimentalPW") {
+    throw "Framework dependencies must contain only UE4SSExperimentalPW."
 }
 if (@($info.InstallRule).Count -ne 2) {
     throw "Framework must provide one client and one server Lua install rule."
@@ -120,6 +120,7 @@ try {
     foreach ($spec in @(
         "json_spec.lua",
         "sdk_spec.lua",
+        "sdk_startup_spec.lua",
         "localization_spec.lua"
     )) {
         $specOutput = @(& npx --yes --package=fengari-node-cli fengari $spec 2>&1)
@@ -156,16 +157,51 @@ Assert-Contains $main '"boolean"' "Boolean controls are missing."
 Assert-Contains $main '"integer"' "Integer controls are missing."
 Assert-Contains $main '"number"' "Number controls are missing."
 Assert-Contains $main '"enum"' "Enum controls are missing."
+Assert-Contains $main '"keybind"' "Key-capture controls are missing."
 Assert-Contains $main '"text"' "Text controls are missing."
 Assert-Contains $main '"section"' "Section controls are missing."
+Assert-Contains $main 'local function option_description(option)' `
+    "Option-description localization is missing."
+Assert-Contains $main 'y + (help ~= "" and 0 or 10)' `
+    "Rows without descriptions no longer preserve their original label position."
+Assert-Contains $main 'option.appearance' `
+    "Per-option appearance rendering is missing."
+Assert-Contains $main 'local function normalize_appearance' `
+    "Runtime appearance validation is missing."
+Assert-Contains $main 'style.FocusedForegroundColor' `
+    "Focused editable-field text color coverage is missing."
+Assert-Contains $main 'style.ReadOnlyForegroundColor' `
+    "Read-only editable-field text color coverage is missing."
+Assert-Contains $main 'style.BackgroundColor' `
+    "Editable-field background color support is missing."
+Assert-Contains $main '"button_text_color"' `
+    "Native button text color support is missing."
 Assert-Contains $main 'validate_constraints' "Cross-field constraint validation is missing."
 Assert-Contains $main 'initial_values' "One-time initial-value support is missing."
 Assert-Contains $sdk 'PalModOptions.V1.' "SDK namespace is missing."
 Assert-Contains $sdk 'function client.register' "SDK registration API is missing."
+Assert-Contains $sdk 'function client.register_when_ready' `
+    "SDK cold-start registration resolver is missing."
+Assert-Contains $sdk 'READY_RETRY_DELAYS_MS' `
+    "SDK startup retry budget is missing."
 Assert-Contains $sdk 'function client.sync' "SDK synchronization API is missing."
+Assert-Contains $sdk 'function client.capture_active' "SDK key-capture guard API is missing."
+Assert-Contains $sdk 'local function normalize_appearance' `
+    "SDK appearance validation is missing."
+Assert-Contains $sdk '4.5:1 contrast' `
+    "SDK readable-input contrast validation is missing."
 Assert-Contains $sdk 'PendingRegistry' "Load-order-safe pending registration is missing from the SDK."
+Assert-Contains $main 'RegisterKeyBind(key_code' "Event-driven key capture is missing."
+Assert-Contains $main 'i18n.text("press_key")' "Key-capture prompt is missing."
+Assert-Contains $main 'cancel_key_capture(state)' "Escape key-capture cancellation is missing."
 Assert-Contains $main 'PendingRegistry' "The framework does not consume pending registrations."
 Assert-Contains $main 'shared_set(pending_key, "")' "Pending manifests are not cleared after consumption."
+if ($main.IndexOf('shared_set(PMO.prefix .. "Session", "")') -lt 0 `
+    -or $main.IndexOf('shared_set(PMO.prefix .. "ConfigDirectory", PMO.config_directory)') -lt 0 `
+    -or $main.LastIndexOf('shared_set(PMO.prefix .. "Session", PMO.session)') `
+        -lt $main.IndexOf('shared_set(PMO.prefix .. "ConfigDirectory", PMO.config_directory)')) {
+    throw "Framework Session must be invalidated first and published after configuration readiness."
+}
 Assert-Contains $developerDocs '## 4. Option schema reference' `
     "Developer option schema reference is missing."
 Assert-Contains $developerDocs '## 7. Multiplayer contract' `
@@ -174,10 +210,26 @@ Assert-Contains $developerDocs '### Cross-field constraints' `
     "Developer constraint documentation is missing."
 Assert-Contains $developerDocs '`initial_values`' `
     "Developer migration-seed documentation is missing."
-Assert-Contains $developerDocs 'No polling' `
+Assert-Contains $developerDocs '`keybind`' `
+    "Developer keybind documentation is missing."
+Assert-Contains $developerDocs '`capture_active()`' `
+    "Developer capture-guard documentation is missing."
+Assert-Contains $developerDocs 'displayed beneath that option' `
+    "Developer option-description rendering guidance is missing."
+Assert-Contains $developerDocs '### Optional appearance colors' `
+    "Developer appearance documentation is missing."
+Assert-Contains $developerDocs 'omits `appearance` keeps' `
+    "Developer appearance defaults are not documented."
+Assert-Contains $developerDocs 'register_when_ready' `
+    "Developer cold-start registration guidance is missing."
+Assert-Contains $developerDocs 'No recurring or permanent polling' `
     "Developer performance guidance is missing."
 Assert-Contains $readme 'all 17 Palworld interface locales' `
     "Player documentation does not disclose localization coverage."
+Assert-Contains $readme '## Optional appearance' `
+    "README does not expose optional consumer appearance support."
+Assert-Contains $readme 'input_background_color' `
+    "README appearance example is incomplete."
 
 $forbiddenDataExecution = @("load" + "(", "loadstring" + "(", "dofile" + "(")
 foreach ($needle in $forbiddenDataExecution) {

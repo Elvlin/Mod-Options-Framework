@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.1.7
+
+- Added optional schema-level and per-option `appearance` colors for framework
+  page/button text plus editable-field text and backgrounds.
+- Existing consumer mods retain the native framework defaults unless they opt
+  in to custom colors.
+- Custom editable-field colors must be paired `#RRGGBB` values with at least
+  4.5:1 contrast and apply consistently to normal, focused, and read-only text.
+
+## 0.1.6
+
+- Corrected the Workshop dependency identifier to the installed package name
+  `UE4SSExperimentalPW`.
+- Updated required and optional consumer examples to use the same exact
+  dependency identifier.
+
+## 0.1.5
+
+- Option-level `description` and localized `descriptions` text now appears
+  directly beneath the corresponding option label.
+- Rows without help text retain their previous label position and layout.
+- Descriptions wrap inside the label column and do not change stored values,
+  Apply behavior, or consumer gameplay logic.
+
+## 0.1.4
+
+- Added `register_when_ready()` to the consumer SDK so saved values are applied
+  after a consumer loads before the framework.
+- Uses five sequential one-shot game-thread checks over a finite startup window;
+  it adds no tick hook, actor scan, or permanent settings poll.
+- Rejects synchronous retained hot-reload state; a replacement session is
+  accepted immediately, while an unchanged session is quarantined for the full
+  3.85-second startup window.
+- Adds one bounded recovery check when a Session changes during final
+  registration.
+- Guarantees one completion callback for every call with a valid callback,
+  including invalid-schema and duplicate-registration errors.
+- Publishes the framework session only after the configuration directory and
+  session registry are ready, preventing consumers from observing partial
+  startup state.
+
+## 0.1.3
+
+- Added a real click-then-press `keybind` control instead of representing
+  keyboard bindings as long cycling enums.
+- Added Escape cancellation and localized key-capture prompts.
+- Added the event-only `capture_active()` consumer guard so selecting a key
+  cannot also trigger the configured gameplay action.
+
 ## 0.1.2
 
 - Added one-time pending registration so required and optional consumer mods

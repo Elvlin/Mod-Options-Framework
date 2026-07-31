@@ -2,16 +2,34 @@ Mod Options Framework is a reusable in-game configuration framework for Palworld
 
 It adds one **Mod Options** entry to Palworld's existing Esc menu. Compatible mods appear in a paged list and receive their own native-style settings pages.
 
-## v0.1.2
+## v0.1.7
 
-- Required and optional consumer mods now register correctly regardless of whether they load before or after the framework.
-- Registration remains event-driven with no polling or timers.
+- Mod authors may optionally customize page text and editable-field colors.
+- Existing integrations keep the current native colors unless they opt in.
+- Input text/background pairs are validated for readable contrast across
+  normal, focused, and read-only states.
+
+## v0.1.6
+
+- Corrected the Workshop dependency identifier to `UE4SSExperimentalPW`.
+- Updated the developer examples so consumer mods do not trigger a false
+  missing-UE4SS warning.
+
+## v0.1.5
+
+- Consumer mods can now display concise explanatory text beneath individual
+  option labels.
+- Options without help text keep their previous layout.
+- Description rendering does not change settings storage, Apply behavior,
+  startup synchronization, or gameplay logic.
 
 ## Features
 
 - One shared Esc-menu entry instead of every mod injecting another button.
 - Separate namespaced page and saved values for every compatible mod.
-- Boolean, integer, decimal, enum, text, and section controls.
+- Boolean, integer, decimal, enum, keybind, text, and section controls.
+- Optional per-option explanatory text with localization fallback.
+- Optional per-mod and per-option text/input colors with safe defaults.
 - Apply, Restore Defaults, Back, and pagination.
 - Automatic framework UI localization for all 17 Palworld interface languages.
 - Explicit event, consumer-mod restart, and game-restart Apply modes.
@@ -46,7 +64,7 @@ The Workshop package includes:
 - `DeveloperSDK/PalModOptionsClient.lua`
 - `DeveloperSDK/pmo_json.lua`
 
-Consumer mods may use the framework as either a required or optional integration. They copy the two small SDK files, register a declarative settings schema, and read Apply generations from events they already own; the SDK creates no poll.
+Consumer mods may use the framework as either a required or optional integration. They copy the two small SDK files, register a declarative settings schema, and read Apply generations from events they already own; the SDK creates no recurring or permanent poll.
 
 Mod Options Framework is UI and local settings transport only. Multiplayer consumers must perform their own server-side validation, permissions, and replication.
 

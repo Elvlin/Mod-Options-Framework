@@ -15,6 +15,10 @@ Developer documentation:
 - One native-style **Mod Options** entry in the Esc menu.
 - A paged list of every compatible registered mod.
 - Per-mod pages with native buttons and readable numeric/text inputs.
+- Optional consumer-defined text and editable-field colors; native defaults
+  remain unchanged for mods that do not opt in.
+- Optional explanatory text directly beneath individual option labels.
+- Click-to-capture keyboard bindings with Escape cancellation.
 - **Apply**, **Restore Defaults**, **Back**, and page navigation.
 - Automatic framework UI localization for all 17 Palworld interface locales.
 - Namespaced settings so two mods cannot overwrite the same key.
@@ -35,10 +39,31 @@ consumer installed, its list correctly shows an empty state.
 | `integer` | Whole-number input | `default`, `minimum`, `maximum`, `step` |
 | `number` | Decimal input | `default`, `minimum`, `maximum`, `step` |
 | `enum` | Cycled list of named choices | `default`, `choices` |
+| `keybind` | Click, then press the desired keyboard key | `default` |
 | `text` | Short free-form text | `default`, `max_length`, `hint` |
 
 Each mod may register up to 128 rows. The framework displays six rows per page
 and supports up to 64 registered mods per session.
+
+## Optional appearance
+
+Existing consumers keep the framework's native colors automatically. A mod
+author may opt into schema-wide colors, then override an individual row when
+needed:
+
+```lua
+appearance = {
+    text_color = "#E8EDF2",
+    button_text_color = "#FFFFFF",
+    input_text_color = "#111111",
+    input_background_color = "#F5F5F5",
+}
+```
+
+Colors use opaque `#RRGGBB` values. Editable-field foreground/background colors
+must be supplied together and meet the framework's 4.5:1 contrast check. See
+[`DEVELOPER_API.md`](DEVELOPER_API.md#optional-appearance-colors) for the full
+schema-level and per-option contract.
 
 ## Installation
 
@@ -67,15 +92,20 @@ A consumer must:
 
 1. Decide whether the framework is required or optional.
 2. Copy `PalModOptionsClient.lua` and `pmo_json.lua` into its `Scripts` folder.
-3. For a required integration, add `PalModOptions` after `UE4SS` in
+3. For a required integration, add `PalModOptions` after
+   `UE4SSExperimentalPW` in
    `Info.json`; this guarantees installation/enablement, not runtime order.
-   For an optional integration, require only `UE4SS`. In both cases, call
-   `register` at startup; the SDK registers immediately when the framework is
-   available or queues the schema once when the framework loads later.
+   For an optional integration, require only `UE4SSExperimentalPW`. In both
+   cases, call
+   `register_when_ready` at startup; the SDK queues the schema once and resolves
+   it after the current framework session settles.
 4. Register a declarative schema and read the validated startup settings.
 5. Call `sync` only from gameplay/UI events the mod already owns.
+6. If the consumer owns the same configurable key, ignore its callback while
+   `capture_active()` is true so choosing a key cannot trigger gameplay.
 
-The SDK never creates a timer or poll.
+The SDK uses only a finite set of one-shot startup checks. It never creates a
+recurring timer, per-frame callback, actor scan, or permanent settings poll.
 
 ## Compatibility boundaries
 

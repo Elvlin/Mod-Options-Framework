@@ -1,5 +1,7 @@
 .build/
+backups/
 dist/
+situation.md
 source/Scripts/config/*.ini
 *.log
 Thumbs.db

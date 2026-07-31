@@ -6,6 +6,7 @@ local shared = {
     ["PalModOptions.V1.Session"] = "spec-session",
     ["PalModOptions.V1.ConfigDirectory"] = ".",
     ["PalModOptions.V1.Registry.spec-session"] = "",
+    ["PalModOptions.V1.CaptureActive"] = false,
 }
 
 ModRef = {
@@ -26,6 +27,8 @@ local saved_lines = {
     "multiplier=1.25",
     'mode="safe"',
     'label="Loaded before menu open"',
+    'hotkey="F2"',
+    'invalid_hotkey="NOT_A_KEY"',
     "invalid_step=1.23",
 }
 io.open = function(path, mode)
@@ -53,6 +56,12 @@ local settings, registration_error = options.register({
     title = "SDK Specification",
     version = 1,
     apply_mode = "event",
+    appearance = {
+        text_color = "#e8edf2",
+        button_text_color = "#ffffff",
+        input_text_color = "#111111",
+        input_background_color = "#f5f5f5",
+    },
     initial_values = {
         count = 50,
     },
@@ -104,7 +113,14 @@ local settings, registration_error = options.register({
             type = "text",
             default = "Default",
             max_length = 32,
+            appearance = {
+                text_color = "#d0e8ff",
+                input_text_color = "#101010",
+                input_background_color = "#ffffff",
+            },
         },
+        { key = "hotkey", type = "keybind", default = "F1" },
+        { key = "invalid_hotkey", type = "keybind", default = "F3" },
         {
             key = "invalid_step",
             type = "number",
@@ -123,10 +139,72 @@ assert(settings.ceiling == 100)
 assert(settings.multiplier == 1.25)
 assert(settings.mode == "safe")
 assert(settings.label == "Loaded before menu open")
+assert(settings.hotkey == "F2")
+assert(settings.invalid_hotkey == "F3")
 assert(settings.invalid_step == 1)
 assert(shared["PalModOptions.V1.Registry.spec-session"] == "SdkSpec")
 assert(type(shared["PalModOptions.V1.Manifest.spec-session.SdkSpec"]) == "string")
+local published_schema = json.decode(
+    shared["PalModOptions.V1.Manifest.spec-session.SdkSpec"]
+)
+assert(published_schema.appearance.text_color == "#E8EDF2")
+assert(published_schema.appearance.button_text_color == "#FFFFFF")
+assert(published_schema.options[6].appearance.text_color == "#D0E8FF")
+assert(published_schema.options[6].appearance.input_background_color == "#FFFFFF")
 assert(options.generation() == 0)
+assert(options.capture_active() == false)
+shared["PalModOptions.V1.CaptureActive"] = true
+assert(options.capture_active() == true)
+shared["PalModOptions.V1.CaptureActive"] = false
+
+local invalid_colors, invalid_colors_error = options.register({
+    id = "InvalidColors",
+    title = "Invalid Colors",
+    version = 1,
+    apply_mode = "event",
+    appearance = {
+        input_text_color = "#FFFFFF",
+        input_background_color = "#FFFFFF",
+    },
+    options = {
+        { key = "enabled", type = "boolean", default = true },
+    },
+})
+assert(invalid_colors == nil)
+assert(invalid_colors_error:match("4%.5:1 contrast"))
+assert(shared["PalModOptions.V1.Manifest.spec-session.InvalidColors"] == nil)
+
+local incomplete_colors, incomplete_colors_error = options.register({
+    id = "IncompleteColors",
+    title = "Incomplete Colors",
+    version = 1,
+    apply_mode = "event",
+    appearance = {
+        input_text_color = "#111111",
+    },
+    options = {
+        { key = "enabled", type = "boolean", default = true },
+    },
+})
+assert(incomplete_colors == nil)
+assert(incomplete_colors_error:match("must provide input_text_color"))
+assert(shared["PalModOptions.V1.Manifest.spec-session.IncompleteColors"] == nil)
+
+local malformed_color, malformed_color_error = options.register({
+    id = "MalformedColor",
+    title = "Malformed Color",
+    version = 1,
+    apply_mode = "event",
+    appearance = {
+        text_color = "#FFF",
+    },
+    options = {
+        { key = "enabled", type = "boolean", default = true },
+    },
+})
+assert(malformed_color == nil)
+assert(malformed_color_error:match("must use #RRGGBB"))
+assert(shared["PalModOptions.V1.Manifest.spec-session.MalformedColor"] == nil)
 
 local initial_settings, initial_error = options.register({
     id = "InitialSpec",

@@ -14,7 +14,8 @@ their own native-style settings pages with separate saved values.
 
 - One shared Mod Options entry.
 - Separate namespaced settings page for every compatible mod.
-- Boolean, integer, decimal, enum, text, and section controls.
+- Boolean, integer, decimal, enum, click-to-capture keybind, text, and section controls.
+- Optional per-mod and per-option text/input colors; existing mods keep native defaults.
 - Apply, Restore Defaults, Back, and pagination.
 - Automatic support for all 17 Palworld interface languages.
 - Live Apply, consumer-mod restart, and game-restart modes.
@@ -64,6 +65,6 @@ responsible for server authority, validation, permissions, and replication.
 
 UE4SS Lua framework. This is not a PAK, LogicMod, or PalSchema mod.
 
-**Current version:** 0.1.2
+**Current version:** 0.1.7
 
 **Author:** Elv原则

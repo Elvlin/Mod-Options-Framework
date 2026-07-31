@@ -192,6 +192,29 @@ for language, values in pairs(compact) do
     end
 end
 
+local key_capture_text = {
+    en = "Press a key... (Esc to cancel)",
+    ["zh-Hans"] = "按下一个按键…（Esc 取消）",
+    ["zh-Hant"] = "按下一個按鍵…（Esc 取消）",
+    ja = "キーを押してください…（Escでキャンセル）",
+    fr = "Appuyez sur une touche… (Échap pour annuler)",
+    it = "Premi un tasto… (Esc per annullare)",
+    de = "Drücke eine Taste… (Esc zum Abbrechen)",
+    ["es-ES"] = "Pulsa una tecla… (Esc para cancelar)",
+    ["es-419"] = "Presiona una tecla… (Esc para cancelar)",
+    ["pt-BR"] = "Pressione uma tecla… (Esc para cancelar)",
+    ru = "Нажмите клавишу… (Esc — отмена)",
+    ko = "키를 누르세요… (Esc 취소)",
+    id = "Tekan tombol… (Esc untuk batal)",
+    th = "กดปุ่ม… (Esc เพื่อยกเลิก)",
+    tr = "Bir tuşa basın… (Esc ile iptal)",
+    vi = "Nhấn một phím… (Esc để hủy)",
+    pl = "Naciśnij klawisz… (Esc anuluje)",
+}
+for language, value in pairs(key_capture_text) do
+    translations[language].press_key = value
+end
+
 local aliases = {
     ["zh-cn"] = "zh-Hans", ["zh-sg"] = "zh-Hans", ["zh-hans"] = "zh-Hans",
     ["zh-tw"] = "zh-Hant", ["zh-hk"] = "zh-Hant", ["zh-hant"] = "zh-Hant",

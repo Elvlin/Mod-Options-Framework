@@ -3,7 +3,7 @@
 API version: `1`
 
 This document defines the complete consumer contract for Mod Options Framework
-v0.1.2. A consumer is another UE4SS Lua mod that wants an in-game settings
+v0.1.7. A consumer is another UE4SS Lua mod that wants an in-game settings
 page.
 
 ## 1. Choose required or optional integration
@@ -16,7 +16,7 @@ PackageName to the consumer's `Info.json`:
 ```json
 {
   "Dependencies": [
-    "UE4SS",
+    "UE4SSExperimentalPW",
     "PalModOptions"
   ]
 }
@@ -24,50 +24,58 @@ PackageName to the consumer's `Info.json`:
 
 The dependency guarantees that Mod Options Framework is installed and enabled;
 it does not require or enforce a particular UE4SS runtime order. Use the same
-startup registration shown below. If the consumer starts first, SDK v0.1.2
-publishes one pending schema for the framework to consume when its mod list is
-opened. If the framework starts first, registration is immediate.
+startup registration shown below. SDK v1 always publishes one pending
+schema, then resolves it after the current framework session settles.
 
-UE4SS shared variables survive hot reload, so the framework uses a session
-token for immediate registrations and clears pending entries after consuming
-them. This prevents stale registrations from an earlier Lua state from
-appearing.
+UE4SS shared variables survive hot reload. For that reason,
+`register_when_ready` never accepts a previously published session
+synchronously. If the session changes during the finite startup window, the SDK
+registers against the replacement session. Otherwise, it quarantines the
+retained session for the entire 3.85-second startup window before accepting it.
+This bounded fence covers UE4SS's normal queued startup and hot-reload ordering
+without creating permanent background work. A separate framework reload that
+begins after this startup window requires the consumer mod to restart as well;
+the client SDK does not run a permanent liveness monitor.
 
 After changing dependencies, perform a complete Palworld restart.
 
 ### Optional framework
 
 If the consumer has safe built-in defaults and must continue operating without
-Mod Options Framework, require only UE4SS:
+Mod Options Framework, require only `UE4SSExperimentalPW`:
 
 ```json
 {
   "Dependencies": [
-    "UE4SS"
+    "UE4SSExperimentalPW"
   ]
 }
 ```
 
-Package the SDK files described below and call `register` during normal
-startup:
+Package the SDK files described below and call `register_when_ready` during
+normal startup:
 
 ```lua
 local options = require("PalModOptionsClient")
 
-local settings, registration_error = options.register(schema)
-if settings ~= nil then
-    apply_settings(settings)
-elseif registration_error ~= "queued" then
-    log(registration_error)
-end
+options.register_when_ready(schema, function(settings, registration_error)
+    if settings ~= nil then
+        apply_settings(settings)
+    else
+        log(registration_error)
+        use_built_in_defaults()
+    end
+end)
 ```
 
-Runtime order is not guaranteed with either dependency pattern. If the
-consumer loads first, SDK v0.1.2 publishes one pending schema; the framework
-consumes and clears it when its mod list is opened. The consumer keeps its
-built-in defaults until an existing consumer event sees `options.available()`
-and completes its normal registration/sync. Do not add a frame callback,
-recurring timer, actor scan, or settings poll. For optional integration,
+Runtime order is not guaranteed with either dependency pattern. SDK v1
+publishes one pending schema and performs five sequential one-shot readiness
+checks over a finite startup window. If the Session changes during the final
+registration write, one additional 100 ms recovery check is allowed. For every
+call with a valid callback, the SDK delivers that callback exactly
+once—including schema validation, duplicate registration, scheduling,
+readiness, and timeout failures. It does not add a frame callback, recurring
+timer, actor scan, or permanent settings poll. For optional integration,
 framework absence or a registration failure must not block the consumer's
 normal gameplay operation.
 
@@ -90,7 +98,7 @@ the menu notification and widget hooks.
 ## 3. Register a schema
 
 ```lua
-local settings, registration_error = options.register({
+local schema = {
     api = 1,
     id = "MyMod",
     mod_folder = "MyMod",
@@ -115,13 +123,17 @@ local settings, registration_error = options.register({
             step = 1,
         },
     },
-})
+}
 
-if settings == nil then
-    print("[MyMod] Mod Options Framework registration failed: "
+options.register_when_ready(schema, function(settings, registration_error)
+    if settings ~= nil then
+        apply_settings(settings)
+        return
+    end
+    print("[MyMod] Mod Options Framework unavailable: "
         .. tostring(registration_error) .. "\n")
-    return
-end
+    use_built_in_defaults()
+end)
 ```
 
 ### Required schema fields
@@ -145,6 +157,7 @@ end
 | `descriptions` | Localized description map |
 | `initial_values` | One-time seed used only when the namespaced settings file does not exist |
 | `constraints` | Cross-field validation rules checked before Apply |
+| `appearance` | Optional colors for this mod's page; omitted means native framework defaults |
 
 `initial_values` is intended for safe migration from a consumer's older
 settings store. It does not replace each option's `default`, so **Restore
@@ -228,6 +241,38 @@ The framework rejects values outside the range or off the declared step.
 
 Enum values are stable strings. Choice values must be unique.
 
+### Keybind
+
+```lua
+{
+    key = "toggle_binding",
+    type = "keybind",
+    label = "Toggle Key",
+    default = "F1",
+}
+```
+
+A `keybind` row displays its current key. The player clicks the row and presses
+the desired keyboard key; Escape cancels without changing the staged value.
+Apply saves the selected UE4SS key name. Supported inputs are F1-F24, A-Z,
+0-9, numpad digits/operators, and common keyboard navigation/editing keys.
+Escape is reserved for cancellation.
+
+If the consumer registers a gameplay callback for this same key, guard that
+callback while the framework is listening:
+
+```lua
+RegisterKeyBind(Key[selected_key], function()
+    if options.capture_active() then
+        return
+    end
+    ExecuteInGameThread(toggle_feature)
+end)
+```
+
+`capture_active()` performs one shared-variable read when the key event fires;
+it creates no timer, frame callback, or poll.
+
 ### Text
 
 ```lua
@@ -266,6 +311,50 @@ Text is limited to 256 characters by the framework.
 `pt-BR`, `ru`, `ko`, `id`, `th`, `tr`, `vi`, `pl`.
 
 Missing translations fall back to the schema's English string.
+Option `description` text is displayed beneath that option's label. Options
+without a description keep the original single-line row layout.
+
+### Optional appearance colors
+
+Appearance is opt-in. A mod that omits `appearance` keeps the framework's
+current native colors. Set it on the schema to theme the whole options page,
+or on one option to override only that option's label/help and editable field:
+
+```lua
+appearance = {
+    text_color = "#E8EDF2",
+    button_text_color = "#FFFFFF",
+    input_text_color = "#111111",
+    input_background_color = "#F5F5F5",
+}
+```
+
+All values use opaque `#RRGGBB` hexadecimal colors. `text_color` applies to
+framework-created headers, labels, help, and status text. `button_text_color`
+applies to the text inside native framework buttons while preserving their
+artwork and focus/hover behavior. The two input colors apply to `integer`,
+`number`, and `text` boxes in normal, focused, and read-only states.
+`input_text_color` and `input_background_color` must be supplied together and
+must have at least 4.5:1 contrast; invalid appearance data rejects the consumer
+schema instead of publishing an unreadable page. Mod authors should also keep
+custom page and button text readable against Palworld's native backgrounds.
+
+Per-option appearance uses the same fields and overrides schema appearance for
+that row. For example:
+
+```lua
+{
+    key = "player_name",
+    type = "text",
+    label = "Player Name",
+    default = "Pal Tamer",
+    appearance = {
+        text_color = "#D0E8FF",
+        input_text_color = "#101010",
+        input_background_color = "#FFFFFF",
+    },
+}
+```
 
 ### Cross-field constraints
 
@@ -401,8 +490,8 @@ from loading.
 
 - Required or optional dependency behavior.
 - Registration.
-- All six row types.
+- All seven row types.
 - Localized title.
 - Startup settings.
 - Event-driven generation synchronization.
-- No polling.
+- No recurring or permanent polling.

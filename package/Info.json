@@ -2,12 +2,12 @@
   "ModName": "Mod Options Framework",
   "PackageName": "PalModOptions",
   "Thumbnail": "thumbnail.png",
-  "Version": "0.1.2",
+  "Version": "0.1.7",
   "DebugMode": false,
   "MinRevision": 100619,
   "Author": "Elv原则",
   "Dependencies": [
-    "UE4SS"
+    "UE4SSExperimentalPW"
   ],
   "Tags": [
     "UE4SS",
