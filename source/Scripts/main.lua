@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.1"
+local MOD_VERSION = "0.1.7"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -17,6 +17,8 @@ local PMO = {
     mods = {},
     mods_by_id = {},
     hooks_installed = false,
+    capture_bindings_installed = false,
+    capture_state = nil,
     registry_errors = {},
     prefix = "PalModOptions.V1.",
     esc_menu_class = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC.WBP_MenuESC_C",
@@ -26,6 +28,60 @@ PMO.esc_menu_function = PMO.esc_menu_class .. ":"
 PMO.esc_button_class = PMO.esc_button_asset .. ".WBP_MenuESC_Button_C"
 PMO.esc_button_click = PMO.esc_button_class
     .. ":BndEvt__WBP_MenuESC_Button_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
+
+local keybind_entries = {}
+local keybind_by_name = {}
+
+local function add_keybind(name, label)
+    local entry = {
+        name = name,
+        label = label or name,
+    }
+    keybind_entries[#keybind_entries + 1] = entry
+    keybind_by_name[name] = entry
+end
+
+for index = 1, 24 do
+    add_keybind("F" .. tostring(index))
+end
+for code = string.byte("A"), string.byte("Z") do
+    add_keybind(string.char(code))
+end
+for _, entry in ipairs({
+    { "ZERO", "0" }, { "ONE", "1" }, { "TWO", "2" }, { "THREE", "3" },
+    { "FOUR", "4" }, { "FIVE", "5" }, { "SIX", "6" }, { "SEVEN", "7" },
+    { "EIGHT", "8" }, { "NINE", "9" },
+    { "NUM_ZERO", "Numpad 0" }, { "NUM_ONE", "Numpad 1" },
+    { "NUM_TWO", "Numpad 2" }, { "NUM_THREE", "Numpad 3" },
+    { "NUM_FOUR", "Numpad 4" }, { "NUM_FIVE", "Numpad 5" },
+    { "NUM_SIX", "Numpad 6" }, { "NUM_SEVEN", "Numpad 7" },
+    { "NUM_EIGHT", "Numpad 8" }, { "NUM_NINE", "Numpad 9" },
+    { "BACKSPACE", "Backspace" }, { "TAB", "Tab" }, { "RETURN", "Enter" },
+    { "PAUSE", "Pause" }, { "CAPS_LOCK", "Caps Lock" }, { "SPACE", "Space" },
+    { "PAGE_UP", "Page Up" }, { "PAGE_DOWN", "Page Down" },
+    { "END", "End" }, { "HOME", "Home" },
+    { "LEFT_ARROW", "Left Arrow" }, { "UP_ARROW", "Up Arrow" },
+    { "RIGHT_ARROW", "Right Arrow" }, { "DOWN_ARROW", "Down Arrow" },
+    { "PRINT_SCREEN", "Print Screen" }, { "INS", "Insert" }, { "DEL", "Delete" },
+    { "MULTIPLY", "Numpad *" }, { "ADD", "Numpad +" },
+    { "SUBTRACT", "Numpad -" }, { "DECIMAL", "Numpad ." },
+    { "DIVIDE", "Numpad /" }, { "NUM_LOCK", "Num Lock" },
+    { "SCROLL_LOCK", "Scroll Lock" },
+}) do
+    add_keybind(entry[1], entry[2])
+end
+
+local function valid_keybind_name(value)
+    return type(value) == "string"
+        and keybind_by_name[value] ~= nil
+        and type(Key) == "table"
+        and type(Key[value]) == "number"
+end
+
+local function keybind_label(value)
+    local entry = keybind_by_name[value]
+    return entry ~= nil and entry.label or tostring(value or "")
+end
 
 local function log(message)
     print(string.format("%s %s\n", MOD_NAME, tostring(message)))
@@ -104,11 +160,13 @@ PMO.session = string.format(
     os.time(),
     tostring({}):gsub("[^%w]", "")
 )
+shared_set(PMO.prefix .. "Session", "")
 shared_set(PMO.prefix .. "FrameworkVersion", MOD_VERSION)
 shared_set(PMO.prefix .. "ApiVersion", PMO.api_version)
-shared_set(PMO.prefix .. "Session", PMO.session)
 shared_set(PMO.prefix .. "ConfigDirectory", PMO.config_directory)
 shared_set(PMO.prefix .. "Registry." .. PMO.session, "")
+shared_set(PMO.prefix .. "CaptureActive", false)
+shared_set(PMO.prefix .. "Session", PMO.session)
 
 local function deep_copy(value, seen)
     if type(value) ~= "table" then
@@ -142,6 +200,10 @@ local function option_label(option)
     return localized(option.labels, option.label or option.key)
 end
 
+local function option_description(option)
+    return localized(option.descriptions, option.description or "")
+end
+
 local function choice_label(choice)
     return localized(choice.labels, choice.label or choice.value)
 end
@@ -158,6 +220,79 @@ local function safe_identifier(value)
         and #value >= 1
         and #value <= 64
         and value:match("^[A-Za-z0-9_.-]+$") ~= nil
+end
+
+local appearance_fields = {
+    text_color = true,
+    button_text_color = true,
+    input_text_color = true,
+    input_background_color = true,
+}
+
+local function normalize_hex_color(value)
+    if type(value) ~= "string" or not value:match("^#%x%x%x%x%x%x$") then
+        return nil
+    end
+    return value:upper()
+end
+
+local function color_luminance(value)
+    local luminance = 0
+    local weights = { 0.2126, 0.7152, 0.0722 }
+    for index = 1, 3 do
+        local channel = tonumber(value:sub(index * 2, index * 2 + 1), 16) / 255
+        channel = channel <= 0.04045 and channel / 12.92
+            or ((channel + 0.055) / 1.055) ^ 2.4
+        luminance = luminance + channel * weights[index]
+    end
+    return luminance
+end
+
+local function color_contrast(left, right)
+    local left_luminance = color_luminance(left)
+    local right_luminance = color_luminance(right)
+    local lighter = math.max(left_luminance, right_luminance)
+    local darker = math.min(left_luminance, right_luminance)
+    return (lighter + 0.05) / (darker + 0.05)
+end
+
+local function normalize_appearance(raw, context)
+    if raw == nil then
+        return nil
+    end
+    if type(raw) ~= "table" then
+        return nil, context .. " appearance must be an object"
+    end
+    for key, _ in pairs(raw) do
+        if not appearance_fields[key] then
+            return nil, context .. " appearance field " .. tostring(key)
+                .. " is unsupported"
+        end
+    end
+    local appearance = {}
+    for key, _ in pairs(appearance_fields) do
+        if raw[key] ~= nil then
+            local color = normalize_hex_color(raw[key])
+            if color == nil then
+                return nil, context .. " appearance " .. key
+                    .. " must use #RRGGBB"
+            end
+            appearance[key] = color
+        end
+    end
+    local has_input_text = appearance.input_text_color ~= nil
+    local has_input_background = appearance.input_background_color ~= nil
+    if has_input_text ~= has_input_background then
+        return nil, context .. " appearance must provide input_text_color and "
+            .. "input_background_color together"
+    end
+    if has_input_text and color_contrast(
+            appearance.input_text_color,
+            appearance.input_background_color
+        ) < 4.5 then
+        return nil, context .. " input colors must have at least 4.5:1 contrast"
+    end
+    return next(appearance) ~= nil and appearance or nil
 end
 
 local function normalize_number(option, value)
@@ -213,6 +348,8 @@ local function normalize_value(option, value)
                 return value
             end
         end
+    elseif option.type == "keybind" then
+        return valid_keybind_name(value) and value or nil
     elseif option.type == "section" then
         return true
     end
@@ -226,7 +363,8 @@ local function normalize_option(raw, used_keys, index)
     local option_type = raw.type
     if option_type ~= "boolean" and option_type ~= "integer"
         and option_type ~= "number" and option_type ~= "enum"
-        and option_type ~= "text" and option_type ~= "section" then
+        and option_type ~= "text" and option_type ~= "keybind"
+        and option_type ~= "section" then
         return nil, "option " .. index .. " has an unsupported type"
     end
     local key = raw.key
@@ -246,6 +384,14 @@ local function normalize_option(raw, used_keys, index)
         descriptions = type(raw.descriptions) == "table" and raw.descriptions or nil,
         disabled = raw.disabled == true,
     }
+    local appearance, appearance_error = normalize_appearance(
+        raw.appearance,
+        "option " .. key
+    )
+    if appearance_error ~= nil then
+        return nil, appearance_error
+    end
+    option.appearance = appearance
     if option_type == "integer" or option_type == "number" then
         option.minimum = tonumber(raw.minimum)
         option.maximum = tonumber(raw.maximum)
@@ -308,6 +454,13 @@ local function normalize_schema(raw, registry_id)
         and apply_mode ~= "game_restart" then
         return nil, "apply_mode must be event, restart_mod, or game_restart"
     end
+    local appearance, appearance_error = normalize_appearance(
+        raw.appearance,
+        "schema " .. registry_id
+    )
+    if appearance_error ~= nil then
+        return nil, appearance_error
+    end
     local schema = {
         api = PMO.api_version,
         id = raw.id,
@@ -318,6 +471,7 @@ local function normalize_schema(raw, registry_id)
         version = math.max(1, math.floor(tonumber(raw.version) or 1)),
         apply_mode = apply_mode,
         mod_folder = safe_identifier(raw.mod_folder) and raw.mod_folder or raw.id,
+        appearance = appearance,
         options = {},
         constraints = {},
         initial_values = {},
@@ -512,6 +666,30 @@ local function discover_mods()
     PMO.registry_errors = {}
     local registry = shared_get(PMO.prefix .. "Registry." .. PMO.session)
     registry = type(registry) == "string" and registry or ""
+    local pending_registry = shared_get(PMO.prefix .. "PendingRegistry")
+    pending_registry = type(pending_registry) == "string" and pending_registry or ""
+    for id in pending_registry:gmatch("[^\r\n]+") do
+        if safe_identifier(id) then
+            local pending_key = PMO.prefix .. "PendingManifest." .. id
+            local pending_source = shared_get(pending_key)
+            if type(pending_source) == "string" and pending_source ~= "" then
+                local already_registered = false
+                for registered in registry:gmatch("[^\r\n]+") do
+                    if registered == id then
+                        already_registered = true
+                        break
+                    end
+                end
+                if not already_registered then
+                    registry = registry .. (registry == "" and "" or "\n") .. id
+                end
+                shared_set(PMO.prefix .. "Manifest." .. PMO.session .. "." .. id, pending_source)
+            end
+            shared_set(pending_key, "")
+        end
+    end
+    shared_set(PMO.prefix .. "PendingRegistry", "")
+    shared_set(PMO.prefix .. "Registry." .. PMO.session, registry)
     local seen = {}
     local discovered = {}
     for id in registry:gmatch("[^\r\n]+") do
@@ -712,7 +890,47 @@ local function set_text(widget, text)
     end
 end
 
-local function create_text(state, text, x, y, width, height, size, wrap, justification)
+local function appearance_color(state, override, key)
+    if type(override) == "table" and override[key] ~= nil then
+        return override[key]
+    end
+    return type(state.appearance) == "table" and state.appearance[key] or nil
+end
+
+local function srgb_color(value)
+    local channels = {}
+    for index = 1, 3 do
+        local channel = tonumber(value:sub(index * 2, index * 2 + 1), 16) / 255
+        channels[index] = channel <= 0.04045 and channel / 12.92
+            or ((channel + 0.055) / 1.055) ^ 2.4
+    end
+    return FLinearColor(channels[1], channels[2], channels[3], 1.0)
+end
+
+local function specified_slate_color(current, value)
+    current.SpecifiedColor = srgb_color(value)
+    current.ColorUseRule = 0
+    return current
+end
+
+local function apply_text_color(widget, value)
+    return pcall(function()
+        widget:SetColorAndOpacity(specified_slate_color(widget.ColorAndOpacity, value))
+    end)
+end
+
+local function create_text(
+    state,
+    text,
+    x,
+    y,
+    width,
+    height,
+    size,
+    wrap,
+    justification,
+    appearance
+)
     local widget = construct_widget("/Script/UMG.TextBlock", state.widget_tree)
     if not valid(widget) then
         return nil
@@ -736,6 +954,10 @@ local function create_text(state, text, x, y, width, height, size, wrap, justifi
             widget:SetShadowOffset(state.text_template.ShadowOffset)
         end)
     end
+    local text_color = appearance_color(state, appearance, "text_color")
+    if text_color ~= nil and not apply_text_color(widget, text_color) then
+        log("Could not apply consumer text color")
+    end
     pcall(function()
         local font = widget.Font
         font.Size = size
@@ -748,10 +970,51 @@ local function create_text(state, text, x, y, width, height, size, wrap, justifi
     return widget
 end
 
+local function apply_input_appearance(input, text_color, background_color)
+    local style_ok = pcall(function()
+        local style = input.WidgetStyle
+        style.ForegroundColor = specified_slate_color(
+            style.ForegroundColor,
+            text_color
+        )
+        style.FocusedForegroundColor = specified_slate_color(
+            style.FocusedForegroundColor,
+            text_color
+        )
+        style.ReadOnlyForegroundColor = specified_slate_color(
+            style.ReadOnlyForegroundColor,
+            text_color
+        )
+        style.BackgroundColor = specified_slate_color(
+            style.BackgroundColor,
+            background_color
+        )
+        local text_style = style.TextStyle
+        text_style.ColorAndOpacity = specified_slate_color(
+            text_style.ColorAndOpacity,
+            text_color
+        )
+        style.TextStyle = text_style
+        input:SetWidgetStyle(style)
+    end)
+    local foreground_ok = pcall(function()
+        input:SetForegroundColor(srgb_color(text_color))
+    end)
+    return style_ok and foreground_ok
+end
+
 local function set_button_text(button, text)
     if valid(button) then
         pcall(function()
             button.Text_Main:SetText(FText(tostring(text or "")))
+        end)
+    end
+end
+
+local function set_widget_enabled(widget, enabled)
+    if valid(widget) then
+        pcall(function()
+            widget:SetIsEnabled(enabled == true)
         end)
     end
 end
@@ -771,7 +1034,16 @@ local function focus_button(button)
     end
 end
 
-local function create_button(state, text, x, y, width, height, action)
+local function create_button(
+    state,
+    text,
+    x,
+    y,
+    width,
+    height,
+    action,
+    appearance
+)
     local button = create_user_widget(state.menu, PMO.esc_button_class, PMO.esc_button_asset)
     local address = object_address(button)
     if not valid(button) or address == nil
@@ -779,6 +1051,21 @@ local function create_button(state, text, x, y, width, height, action)
         return nil
     end
     set_button_text(button, text)
+    local button_text_color = appearance_color(
+        state,
+        appearance,
+        "button_text_color"
+    )
+    if button_text_color ~= nil then
+        local text_widget = nil
+        pcall(function()
+            text_widget = button.Text_Main
+        end)
+        if not valid(text_widget)
+            or not apply_text_color(text_widget, button_text_color) then
+            log("Could not apply consumer button text color")
+        end
+    end
     state.actions[address] = action
     table.insert(state.dynamic_widgets, button)
     if state.first_focus == nil then
@@ -808,8 +1095,30 @@ local function create_input(state, option, value, x, y, width, height)
         input.Justification = 2
         input:SetHintText(FText(option.hint or ""))
         input:SetText(FText(text))
-        input:SetForegroundColor(FLinearColor(0.01, 0.01, 0.01, 1.0))
     end)
+    local input_text_color = appearance_color(
+        state,
+        option.appearance,
+        "input_text_color"
+    )
+    local input_background_color = appearance_color(
+        state,
+        option.appearance,
+        "input_background_color"
+    )
+    if input_text_color ~= nil and input_background_color ~= nil then
+        if not apply_input_appearance(
+                input,
+                input_text_color,
+                input_background_color
+            ) then
+            log("Could not apply consumer input colors for " .. option.key)
+        end
+    else
+        pcall(function()
+            input:SetForegroundColor(FLinearColor(0.01, 0.01, 0.01, 1.0))
+        end)
+    end
     pcall(function()
         local font = input.WidgetStyle.Font
         font.Size = 18
@@ -857,6 +1166,12 @@ local function insert_vertical_after(panel, anchor, widget)
 end
 
 local function clear_dynamic(state)
+    if PMO.capture_state == state then
+        PMO.capture_state = nil
+        shared_set(PMO.prefix .. "CaptureActive", false)
+    end
+    state.capturing_key = nil
+    state.capture_status = nil
     for _, widget in ipairs(state.dynamic_widgets or {}) do
         if valid(widget) then
             pcall(function()
@@ -876,7 +1191,63 @@ local function state_status(state, message)
     set_text(state.status_text, message)
 end
 
-local function find_option(schema, key)
+local find_option
+
+local function cancel_key_capture(state)
+    if state == nil or state.capturing_key == nil then
+        return false
+    end
+    local key = state.capturing_key
+    state.capturing_key = nil
+    if PMO.capture_state == state then
+        PMO.capture_state = nil
+    end
+    shared_set(PMO.prefix .. "CaptureActive", false)
+    set_button_text(state.control_buttons[key], keybind_label(state.pending[key]))
+    set_widget_enabled(state.control_buttons[key], true)
+    state_status(state, state.capture_status or state.pending_status or "")
+    state.capture_status = nil
+    return true
+end
+
+local function begin_key_capture(state, key)
+    cancel_key_capture(state)
+    state.capturing_key = key
+    state.capture_status = state.pending_status or ""
+    PMO.capture_state = state
+    shared_set(PMO.prefix .. "CaptureActive", true)
+    set_button_text(state.control_buttons[key], i18n.text("press_key"))
+    set_widget_enabled(state.control_buttons[key], false)
+    state_status(state, i18n.text("press_key"))
+end
+
+local function finish_key_capture(state, key_name)
+    if state == nil or state.disposed or not state.page_open
+        or state.view ~= "options" or state.capturing_key == nil
+        or PMO.capture_state ~= state or not valid_keybind_name(key_name) then
+        return
+    end
+    local key = state.capturing_key
+    local option = state.selected ~= nil and find_option(state.selected, key) or nil
+    if option == nil or option.type ~= "keybind" or option.disabled then
+        cancel_key_capture(state)
+        return
+    end
+    state.pending[key] = key_name
+    state.capturing_key = nil
+    state.capture_status = nil
+    PMO.capture_state = nil
+    shared_set(PMO.prefix .. "CaptureActive", false)
+    state.pending_status = i18n.text("staged")
+    set_button_text(state.control_buttons[key], keybind_label(key_name))
+    state_status(state, state.pending_status)
+    local button = state.control_buttons[key]
+    ExecuteInGameThreadWithDelay(50, function()
+        set_widget_enabled(button, true)
+    end)
+end
+
+find_option = function(schema, key)
     for _, option in ipairs(schema.options) do
         if option.key == key then
             return option
@@ -917,6 +1288,7 @@ end
 
 render_mod_list = function(state)
     clear_dynamic(state)
+    state.appearance = nil
     state.view = "list"
     state.selected = nil
     state.pending = nil
@@ -1030,6 +1402,7 @@ render_option_page = function(state, preserve_status)
     end
     local old_status = preserve_status and state.pending_status or nil
     clear_dynamic(state)
+    state.appearance = schema.appearance
     state.view = "options"
     local rows = all_option_rows(schema)
     local total_pages = math.max(1, math.ceil(#rows / PMO.options_per_page))
@@ -1048,9 +1421,46 @@ render_option_page = function(state, preserve_status)
         local option = rows[index]
         local y = 214 + visual_row * 66
         if option.type == "section" then
-            create_text(state, option_label(option), 220, y + 8, 840, 34, 18, false, 0)
+            create_text(
+                state,
+                option_label(option),
+                220,
+                y + 8,
+                840,
+                34,
+                18,
+                false,
+                0,
+                option.appearance
+            )
         else
-            create_text(state, option_label(option), 220, y + 10, 500, 34, 16, false, 0)
+            local help = option_description(option)
+            create_text(
+                state,
+                option_label(option),
+                220,
+                y + (help ~= "" and 0 or 10),
+                500,
+                34,
+                16,
+                false,
+                0,
+                option.appearance
+            )
+            if help ~= "" then
+                create_text(
+                    state,
+                    help,
+                    220,
+                    y + 28,
+                    500,
+                    32,
+                    11,
+                    true,
+                    0,
+                    option.appearance
+                )
+            end
             local value = state.pending[option.key]
             if option.type == "boolean" then
                 local button = create_button(
@@ -1061,7 +1471,8 @@ render_option_page = function(state, preserve_status)
                     240,
                     50,
                     option.disabled and { kind = "disabled" }
-                        or { kind = "toggle", key = option.key }
+                        or { kind = "toggle", key = option.key },
+                    option.appearance
                 )
                 state.control_buttons[option.key] = button
             elseif option.type == "enum" then
@@ -1074,7 +1485,21 @@ render_option_page = function(state, preserve_status)
                     320,
                     50,
                     option.disabled and { kind = "disabled" }
-                        or { kind = "cycle", key = option.key }
+                        or { kind = "cycle", key = option.key },
+                    option.appearance
+                )
+                state.control_buttons[option.key] = button
+            elseif option.type == "keybind" then
+                local button = create_button(
+                    state,
+                    keybind_label(value),
+                    760,
+                    y,
+                    320,
+                    50,
+                    option.disabled and { kind = "disabled" }
+                        or { kind = "capture_key", key = option.key },
+                    option.appearance
                 )
                 state.control_buttons[option.key] = button
             else
@@ -1247,6 +1672,9 @@ local function handle_action(state, action)
         return
     end
     local kind = action.kind
+    if kind ~= "capture_key" then
+        cancel_key_capture(state)
+    end
     if kind == "open" then
         open_page(state)
     elseif kind == "close" then
@@ -1288,6 +1716,11 @@ local function handle_action(state, action)
             state.pending[action.key] = option.choices[index].value
             set_button_text(state.control_buttons[action.key], choice_label(option.choices[index]))
             state_status(state, i18n.text("staged"))
+        end
+    elseif kind == "capture_key" then
+        local option = find_option(state.selected, action.key)
+        if option ~= nil and option.type == "keybind" and not option.disabled then
+            begin_key_capture(state, action.key)
         end
     elseif kind == "defaults" then
         state.pending = default_values(state.selected)
@@ -1331,7 +1764,9 @@ local function install_hooks()
             local address = raw_address(callback_value(Context))
             local state = address ~= nil and PMO.states[address] or nil
             if state ~= nil and state.page_open then
-                if state.view == "options" then
+                if cancel_key_capture(state) then
+                    return false
+                elseif state.view == "options" then
                     render_mod_list(state)
                 else
                     close_page(state)
@@ -1351,6 +1786,7 @@ local function install_hooks()
             if address ~= nil then
                 local state = PMO.states[address]
                 if state ~= nil then
+                    cancel_key_capture(state)
                     state.disposed = true
                     state.page_open = false
                 end
@@ -1366,6 +1802,34 @@ local function install_hooks()
     end
     PMO.hooks_installed = true
     return true
+end
+
+local function install_capture_bindings()
+    if PMO.capture_bindings_installed then
+        return
+    end
+    local installed = 0
+    for _, entry in ipairs(keybind_entries) do
+        local key_code = type(Key) == "table" and Key[entry.name] or nil
+        if type(key_code) == "number" then
+            local key_name = entry.name
+            local ok = pcall(function()
+                RegisterKeyBind(key_code, function()
+                    if PMO.capture_state == nil then
+                        return
+                    end
+                    ExecuteInGameThread(function()
+                        finish_key_capture(PMO.capture_state, key_name)
+                    end)
+                end)
+            end)
+            if ok then
+                installed = installed + 1
+            end
+        end
+    end
+    PMO.capture_bindings_installed = true
+    log("Installed " .. installed .. " event-driven key-capture bindings")
 end
 
 local function inject(menu)
@@ -1470,12 +1934,16 @@ PMO.queue_injection = function(menu, attempt)
 end
 
 RegisterLoadMapPreHook(function()
+    PMO.capture_state = nil
+    shared_set(PMO.prefix .. "CaptureActive", false)
     for address, _ in pairs(PMO.epochs) do
         PMO.epochs[address] = PMO.epochs[address] + 1
     end
     PMO.states = {}
     PMO.candidates = {}
 end)
+
+install_capture_bindings()
 
 NotifyOnNewObject(PMO.esc_menu_class, function(menu)
     PMO.queue_injection(menu)

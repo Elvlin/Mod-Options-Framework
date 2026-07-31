@@ -11,6 +11,10 @@ local client = {
     last_error = nil,
 }
 
+local READY_RETRY_DELAYS_MS = { 100, 250, 500, 1000, 2000 }
+local RACE_RECOVERY_DELAY_MS = 100
+local pending_registrations = {}
+
 local function shared_get(key)
     if ModRef == nil then
         return nil
@@ -35,6 +39,31 @@ local function valid_id(value)
         and #value >= 1
         and #value <= 64
         and value:match("^[A-Za-z0-9_.-]+$") ~= nil
+end
+
+local valid_keybinds = {}
+
+for index = 1, 24 do
+    valid_keybinds["F" .. tostring(index)] = true
+end
+for code = string.byte("A"), string.byte("Z") do
+    valid_keybinds[string.char(code)] = true
+end
+for _, name in ipairs({
+    "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN",
+    "EIGHT", "NINE", "NUM_ZERO", "NUM_ONE", "NUM_TWO", "NUM_THREE",
+    "NUM_FOUR", "NUM_FIVE", "NUM_SIX", "NUM_SEVEN", "NUM_EIGHT",
+    "NUM_NINE", "BACKSPACE", "TAB", "RETURN", "PAUSE", "CAPS_LOCK",
+    "SPACE", "PAGE_UP", "PAGE_DOWN", "END", "HOME", "LEFT_ARROW",
+    "UP_ARROW", "RIGHT_ARROW", "DOWN_ARROW", "PRINT_SCREEN", "INS",
+    "DEL", "MULTIPLY", "ADD", "SUBTRACT", "DECIMAL", "DIVIDE",
+    "NUM_LOCK", "SCROLL_LOCK",
+}) do
+    valid_keybinds[name] = true
+end
+
+local function valid_keybind(value)
+    return type(value) == "string" and valid_keybinds[value] == true
 end
 
 local function copy(value, seen)
@@ -158,6 +187,8 @@ normalize_value = function(option, value)
                 return value
             end
         end
+    elseif option.type == "keybind" then
+        return valid_keybind(value) and value or nil
     end
     return nil
 end
@@ -208,34 +239,180 @@ local function registry_contains(registry, id)
     return false
 end
 
-function client.available()
-    return tonumber(shared_get(client.prefix .. "ApiVersion")) == client.api_version
-        and type(shared_get(client.prefix .. "Session")) == "string"
+local function queue_pending_schema(schema, encoded)
+    if not shared_set(client.prefix .. "PendingManifest." .. schema.id, encoded) then
+        return false, "could not publish the pending option schema"
+    end
+    local registry_key = client.prefix .. "PendingRegistry"
+    local registry = shared_get(registry_key)
+    registry = type(registry) == "string" and registry or ""
+    if not registry_contains(registry, schema.id) then
+        registry = registry .. (registry == "" and "" or "\n") .. schema.id
+        if not shared_set(registry_key, registry) then
+            return false, "could not publish the pending framework registry"
+        end
+    end
+    return true
 end
 
-function client.register(schema)
-    client.last_error = nil
+local appearance_fields = {
+    text_color = true,
+    button_text_color = true,
+    input_text_color = true,
+    input_background_color = true,
+}
+
+local function normalize_hex_color(value)
+    if type(value) ~= "string" or not value:match("^#%x%x%x%x%x%x$") then
+        return nil
+    end
+    return value:upper()
+end
+
+local function color_luminance(value)
+    local luminance = 0
+    local weights = { 0.2126, 0.7152, 0.0722 }
+    for index = 1, 3 do
+        local channel = tonumber(value:sub(index * 2, index * 2 + 1), 16) / 255
+        channel = channel <= 0.04045 and channel / 12.92
+            or ((channel + 0.055) / 1.055) ^ 2.4
+        luminance = luminance + channel * weights[index]
+    end
+    return luminance
+end
+
+local function color_contrast(left, right)
+    local left_luminance = color_luminance(left)
+    local right_luminance = color_luminance(right)
+    local lighter = math.max(left_luminance, right_luminance)
+    local darker = math.min(left_luminance, right_luminance)
+    return (lighter + 0.05) / (darker + 0.05)
+end
+
+local function normalize_appearance(raw, context)
+    if raw == nil then
+        return nil
+    end
+    if type(raw) ~= "table" then
+        return nil, context .. " appearance must be an object"
+    end
+    for key, _ in pairs(raw) do
+        if not appearance_fields[key] then
+            return nil, context .. " appearance field " .. tostring(key)
+                .. " is unsupported"
+        end
+    end
+    local appearance = {}
+    for key, _ in pairs(appearance_fields) do
+        if raw[key] ~= nil then
+            local color = normalize_hex_color(raw[key])
+            if color == nil then
+                return nil, context .. " appearance " .. key
+                    .. " must use #RRGGBB"
+            end
+            appearance[key] = color
+        end
+    end
+    local has_input_text = appearance.input_text_color ~= nil
+    local has_input_background = appearance.input_background_color ~= nil
+    if has_input_text ~= has_input_background then
+        return nil, context .. " appearance must provide input_text_color and "
+            .. "input_background_color together"
+    end
+    if has_input_text and color_contrast(
+            appearance.input_text_color,
+            appearance.input_background_color
+        ) < 4.5 then
+        return nil, context .. " input colors must have at least 4.5:1 contrast"
+    end
+    return next(appearance) ~= nil and appearance or nil
+end
+
+local function prepare_schema(schema)
     if type(schema) ~= "table" or not valid_id(schema.id) then
-        client.last_error = "schema.id must use 1-64 letters, numbers, dots, underscores, or hyphens"
-        return nil, client.last_error
+        return nil, nil,
+            "schema.id must use 1-64 letters, numbers, dots, underscores, or hyphens"
     end
-    schema = copy(schema)
-    schema.api = client.api_version
-    if type(schema.options) ~= "table" or #schema.options < 1 then
-        client.last_error = "schema.options must contain at least one option"
-        return nil, client.last_error
+    local prepared = copy(schema)
+    prepared.api = client.api_version
+    if type(prepared.options) ~= "table" or #prepared.options < 1 then
+        return nil, nil, "schema.options must contain at least one option"
     end
+    local appearance, appearance_error = normalize_appearance(
+        prepared.appearance,
+        "schema " .. prepared.id
+    )
+    if appearance_error ~= nil then
+        return nil, nil, appearance_error
+    end
+    prepared.appearance = appearance
+    for index, option in ipairs(prepared.options) do
+        if type(option) == "table" then
+            local option_appearance, option_appearance_error = normalize_appearance(
+                option.appearance,
+                "option " .. tostring(option.key or index)
+            )
+            if option_appearance_error ~= nil then
+                return nil, nil, option_appearance_error
+            end
+            option.appearance = option_appearance
+        end
+    end
+    local encoded_ok, encoded = pcall(json.encode, prepared)
+    if not encoded_ok then
+        return nil, nil, tostring(encoded)
+    end
+    return prepared, encoded, nil
+end
+
+local function readiness_snapshot()
+    local session_before = shared_get(client.prefix .. "Session")
+    local api_version = tonumber(shared_get(client.prefix .. "ApiVersion"))
+    local config_directory =
+        shared_get(client.prefix .. "ConfigDirectory")
+    local registry = nil
+    if type(session_before) == "string" and session_before ~= "" then
+        registry = shared_get(
+            client.prefix .. "Registry." .. session_before
+        )
+    end
+    local session_after = shared_get(client.prefix .. "Session")
+    if api_version ~= client.api_version
+        or type(session_before) ~= "string"
+        or session_before == ""
+        or session_before ~= session_after
+        or type(config_directory) ~= "string"
+        or config_directory == ""
+        or type(registry) ~= "string" then
+        return nil
+    end
+    return {
+        api_version = api_version,
+        session = session_before,
+        config_directory = config_directory,
+    }
+end
+
+local function same_snapshot(left, right)
+    return left ~= nil
+        and right ~= nil
+        and left.api_version == right.api_version
+        and left.session == right.session
+        and left.config_directory == right.config_directory
+end
+
+local function register_prepared(schema, encoded, expected_session)
     local session = shared_get(client.prefix .. "Session")
     if type(session) ~= "string" or session == "" then
-        client.last_error = "Mod Options Framework is not available in this session"
+        local queued, queue_error = queue_pending_schema(schema, encoded)
+        client.last_error = queued and "queued" or queue_error
+        return nil, client.last_error
+    end
+    if expected_session ~= nil and session ~= expected_session then
+        client.last_error = "queued"
         return nil, client.last_error
     end
     client.session = session
-    local encoded_ok, encoded = pcall(json.encode, schema)
-    if not encoded_ok then
-        client.last_error = tostring(encoded)
-        return nil, client.last_error
-    end
     if not shared_set(
         client.prefix .. "Manifest." .. session .. "." .. schema.id,
         encoded
@@ -264,7 +441,178 @@ function client.register(schema)
     if shared_get(generation_key) == nil then
         shared_set(generation_key, 0)
     end
+    client.last_error = nil
     return initial
+end
+
+function client.available()
+    return readiness_snapshot() ~= nil
+end
+
+function client.capture_active()
+    return shared_get(client.prefix .. "CaptureActive") == true
+end
+
+function client.register(schema)
+    client.last_error = nil
+    local prepared, encoded, prepare_error = prepare_schema(schema)
+    if prepared == nil then
+        client.last_error = prepare_error
+        return nil, client.last_error
+    end
+    return register_prepared(prepared, encoded)
+end
+
+-- Registers after a bounded startup settlement fence. A replacement Session
+-- is fresh proof immediately; a retained Session is quarantined for the full
+-- startup window. At most one delayed action is alive, and no tick hook or
+-- permanent poll is created.
+function client.register_when_ready(schema, completion_callback)
+    client.last_error = nil
+    if type(completion_callback) ~= "function" then
+        client.last_error = "completion_callback must be a function"
+        return false, client.last_error
+    end
+
+    local delivered = false
+    local function deliver(settings, registration_error)
+        if delivered then
+            return
+        end
+        delivered = true
+        local ok, callback_error = pcall(
+            completion_callback,
+            settings,
+            registration_error
+        )
+        if not ok then
+            client.last_error =
+                "completion callback failed: " .. tostring(callback_error)
+            print("[PalModOptionsClient] " .. client.last_error .. "\n")
+        end
+    end
+
+    local prepared, encoded, prepare_error = prepare_schema(schema)
+    if prepared == nil then
+        client.last_error = prepare_error
+        deliver(nil, prepare_error)
+        return false, prepare_error
+    end
+    if pending_registrations[prepared.id] ~= nil then
+        local duplicate_error =
+            "registration is already pending for " .. prepared.id
+        client.last_error = duplicate_error
+        deliver(nil, duplicate_error)
+        return false, duplicate_error
+    end
+    local queued, queue_error = queue_pending_schema(prepared, encoded)
+    if not queued then
+        client.last_error = queue_error
+        deliver(nil, queue_error)
+        return false, queue_error
+    end
+
+    local initial_snapshot = readiness_snapshot()
+    local operation = {
+        done = false,
+        next_delay = 1,
+        schema = prepared,
+        encoded = encoded,
+        initial_snapshot = initial_snapshot,
+        race_recovery_available = true,
+    }
+    pending_registrations[prepared.id] = operation
+
+    local retry
+    local function finish(resolved_settings, resolved_error)
+        if operation.done then
+            return
+        end
+        operation.done = true
+        pending_registrations[prepared.id] = nil
+        client.last_error = resolved_error
+        deliver(resolved_settings, resolved_error)
+    end
+
+    local function schedule_next(after_detected_race)
+        local delay_ms = READY_RETRY_DELAYS_MS[operation.next_delay]
+        if delay_ms == nil then
+            if after_detected_race and operation.race_recovery_available then
+                operation.race_recovery_available = false
+                delay_ms = RACE_RECOVERY_DELAY_MS
+            else
+                finish(nil, "framework unavailable after startup retry window")
+                return false, client.last_error
+            end
+        end
+        if READY_RETRY_DELAYS_MS[operation.next_delay] ~= nil then
+            operation.next_delay = operation.next_delay + 1
+        end
+        if type(ExecuteInGameThreadWithDelay) ~= "function" then
+            finish(nil, "delayed-action API unavailable")
+            return false, client.last_error
+        end
+        local scheduled, schedule_error = pcall(
+            ExecuteInGameThreadWithDelay,
+            delay_ms,
+            retry
+        )
+        if not scheduled then
+            finish(
+                nil,
+                "could not schedule framework readiness check: "
+                    .. tostring(schedule_error)
+            )
+            return false, client.last_error
+        end
+        return true
+    end
+
+    retry = function()
+        if operation.done then
+            return
+        end
+        local current_snapshot = readiness_snapshot()
+        if current_snapshot ~= nil then
+            local fresh_session =
+                operation.initial_snapshot == nil
+                or not same_snapshot(
+                    operation.initial_snapshot,
+                    current_snapshot
+                )
+            local final_startup_check =
+                operation.next_delay > #READY_RETRY_DELAYS_MS
+            if fresh_session or final_startup_check then
+                local resolved, resolved_error = register_prepared(
+                    operation.schema,
+                    operation.encoded,
+                    current_snapshot.session
+                )
+                if resolved ~= nil then
+                    local confirmed_snapshot = readiness_snapshot()
+                    if same_snapshot(
+                        current_snapshot,
+                        confirmed_snapshot
+                    ) then
+                        finish(resolved, nil)
+                        return
+                    end
+                    schedule_next(true)
+                    return
+                elseif resolved_error ~= "queued" then
+                    finish(nil, resolved_error)
+                    return
+                else
+                    schedule_next(true)
+                    return
+                end
+            end
+        end
+        schedule_next(false)
+    end
+
+    local scheduled, schedule_error = schedule_next()
+    return scheduled, scheduled and "queued" or schedule_error
 end
 
 function client.get(key)
