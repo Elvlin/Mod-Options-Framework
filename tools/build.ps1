@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.8",
+    [string]$Version = "0.1.10",
     [string]$WorkshopPath = ""
 )
 

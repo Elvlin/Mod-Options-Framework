@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.10
+
+- Fixed default and consumer input colors failing at runtime because the
+  framework attempted to call an unavailable Lua `FLinearColor` constructor.
+- Colors now use UE4SS's supported struct-table argument form, allowing pure
+  black input text to reach the actual editable widget.
+- Native input backgrounds remain unchanged unless a consumer overrides them.
+- The Esc-menu entry now validates its cached widgets whenever the menu is
+  constructed and automatically reinjects if Palworld rebuilt or detached them.
+- Exhausting the bounded menu-injection retries now emits a diagnostic instead
+  of failing silently.
+- Menu lifecycle hooks install before child-widget readiness checks, allowing a
+  later menu construction to recover after the initial retry budget expires.
+
 ## 0.1.8
 
 - Editable numeric and text fields now use pure-black text by default in

@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.8"
+local MOD_VERSION = "0.1.10"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -904,7 +904,7 @@ local function srgb_color(value)
         channels[index] = channel <= 0.04045 and channel / 12.92
             or ((channel + 0.055) / 1.055) ^ 2.4
     end
-    return FLinearColor(channels[1], channels[2], channels[3], 1.0)
+    return { R = channels[1], G = channels[2], B = channels[3], A = 1.0 }
 end
 
 local function specified_slate_color(current, value)
@@ -1600,6 +1600,61 @@ local function close_page(state)
     focus_button(state.entry_button)
 end
 
+local function panel_contains(panel, widget)
+    if not valid(panel) or not valid(widget) then
+        return false
+    end
+    local index = nil
+    local ok = pcall(function()
+        index = panel:GetChildIndex(widget)
+    end)
+    return ok and type(index) == "number" and index >= 0
+end
+
+local function same_object(left, right)
+    local left_address = object_address(left)
+    return left_address ~= nil and left_address == object_address(right)
+end
+
+local function menu_state_healthy(
+    state,
+    menu,
+    first_group,
+    root,
+    menu_buttons,
+    menu_content
+)
+    return state ~= nil
+        and not state.disposed
+        and same_object(state.menu, menu)
+        and same_object(state.first_group, first_group)
+        and same_object(state.root, root)
+        and same_object(state.menu_buttons, menu_buttons)
+        and same_object(state.menu_content, menu_content)
+        and panel_contains(state.first_group, state.entry_button)
+        and panel_contains(state.root, state.page)
+end
+
+local function retire_menu_state(state)
+    if state == nil or state.disposed then
+        return
+    end
+    if state.page_open then
+        close_page(state)
+    else
+        clear_dynamic(state)
+    end
+    state.disposed = true
+    state.page_open = false
+    for _, widget in ipairs({ state.page, state.entry_button }) do
+        if valid(widget) then
+            pcall(function()
+                widget:RemoveFromParent()
+            end)
+        end
+    end
+end
+
 local function select_mod(state, id)
     local schema = PMO.mods_by_id[id]
     if schema == nil then
@@ -1779,7 +1834,7 @@ local function install_hooks()
         RegisterHook(PMO.esc_menu_function .. "Construct", function(Context)
             local menu = callback_value(Context)
             local address = raw_address(menu)
-            if address ~= nil and PMO.states[address] == nil then
+            if address ~= nil then
                 PMO.queue_injection(menu)
             end
         end)
@@ -1839,8 +1894,11 @@ local function inject(menu)
         return false
     end
     local address = object_address(menu)
-    if address == nil or PMO.states[address] ~= nil then
-        return address ~= nil
+    if address == nil then
+        return false
+    end
+    if not install_hooks() then
+        return false
     end
     local first_group = find_widget(menu, "VerticalBox_91")
     local root = find_widget(menu, "CanvasPanel_0")
@@ -1854,6 +1912,23 @@ local function inject(menu)
         menu_content = menu.Canvas_Content
         world_options = menu.WorldOptionCanvas
     end)
+    local existing = PMO.states[address]
+    if existing ~= nil then
+        if menu_state_healthy(
+            existing,
+            menu,
+            first_group,
+            root,
+            menu_buttons,
+            menu_content
+        ) then
+            PMO.candidates[address] = nil
+            return true
+        end
+        retire_menu_state(existing)
+        PMO.states[address] = nil
+        log("Discarded stale Mod Options menu state; reinjecting")
+    end
     if not valid(first_group) or not valid(root) or not valid(option_button)
         or not valid(menu_buttons) or not valid(menu_content) then
         return false
@@ -1861,6 +1936,8 @@ local function inject(menu)
     local state = {
         address = address,
         menu = menu,
+        first_group = first_group,
+        root = root,
         menu_buttons = menu_buttons,
         menu_content = menu_content,
         world_options = world_options,
@@ -1900,13 +1977,6 @@ local function inject(menu)
     state.text_template = find_widget(menu, "BPPalTextBlock_WorldName")
         or find_widget(menu, "Text_InviteCode")
     set_visibility(state.page, PMO.collapsed)
-    if not install_hooks() then
-        pcall(function()
-            state.page:RemoveFromParent()
-            state.entry_button:RemoveFromParent()
-        end)
-        return false
-    end
     PMO.states[address] = state
     PMO.candidates[address] = nil
     log("Injected reusable Mod Options entry")
@@ -1928,8 +1998,13 @@ PMO.queue_injection = function(menu, attempt)
         end
         local candidate = PMO.candidates[address]
         if valid(candidate) and raw_address(candidate) == address then
-            if not inject(candidate) and attempt < 4 then
-                PMO.queue_injection(candidate, attempt + 1)
+            if not inject(candidate) then
+                if attempt < 4 then
+                    PMO.queue_injection(candidate, attempt + 1)
+                else
+                    PMO.candidates[address] = nil
+                    log("Menu injection failed after 5 attempts")
+                end
             end
         end
     end)
