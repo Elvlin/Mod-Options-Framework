@@ -3,7 +3,7 @@
 API version: `1`
 
 This document defines the complete consumer contract for Mod Options Framework
-v0.1.7. A consumer is another UE4SS Lua mod that wants an in-game settings
+v0.1.8. A consumer is another UE4SS Lua mod that wants an in-game settings
 page.
 
 ## 1. Choose required or optional integration
@@ -316,9 +316,11 @@ without a description keep the original single-line row layout.
 
 ### Optional appearance colors
 
-Appearance is opt-in. A mod that omits `appearance` keeps the framework's
-current native colors. Set it on the schema to theme the whole options page,
-or on one option to override only that option's label/help and editable field:
+Appearance is opt-in. A mod that omits `appearance` keeps the framework
+defaults: editable-field text is pure black in normal, focused, and read-only
+states, while the native input background is unchanged. Set `appearance` on
+the schema to theme the whole options page, or on one option to override only
+that option's label/help and editable field:
 
 ```lua
 appearance = {
