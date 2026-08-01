@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.8",
+    [string]$Version = "0.1.10",
     [string]$WorkshopPath = ""
 )
 
@@ -152,6 +152,26 @@ if ($main.Contains("LoopAsync(") -or $main.Contains("ForEachUObject(") `
 }
 Assert-Contains $main 'attempt < 4' "Menu injection retry is not bounded."
 Assert-Contains $main 'RegisterLoadMapPreHook' "Map lifecycle cleanup is missing."
+Assert-Contains $main 'local function menu_state_healthy' `
+    "Menu injection health validation is missing."
+Assert-Contains $main 'panel_contains(state.first_group, state.entry_button)' `
+    "Menu entry attachment validation is missing."
+Assert-Contains $main 'panel_contains(state.root, state.page)' `
+    "Mod Options page attachment validation is missing."
+Assert-Contains $main 'retire_menu_state(existing)' `
+    "Stale menu-state cleanup is missing."
+Assert-Contains $main 'Menu injection failed after 5 attempts' `
+    "Menu injection retry exhaustion is not logged."
+if ($main.Contains('if address ~= nil and PMO.states[address] == nil then')) {
+    throw "Menu construction must health-check cached injection state."
+}
+$injectStart = $main.IndexOf('local function inject(menu)')
+$hookInstall = $main.IndexOf('if not install_hooks() then', $injectStart)
+$widgetLookup = $main.IndexOf('local first_group = find_widget', $injectStart)
+if ($injectStart -lt 0 -or $hookInstall -lt $injectStart `
+    -or $widgetLookup -lt $injectStart -or $hookInstall -gt $widgetLookup) {
+    throw "Menu lifecycle hooks must install before child-widget readiness checks."
+}
 Assert-Contains $main 'type(RestartMod) == "function"' "restart_mod support is missing."
 Assert-Contains $main '"boolean"' "Boolean controls are missing."
 Assert-Contains $main '"integer"' "Integer controls are missing."
@@ -176,8 +196,10 @@ Assert-Contains $main 'if background_color ~= nil then' `
     "Input background styling is no longer optional."
 Assert-Contains $main 'apply_input_appearance(input, "#000000", nil)' `
     "Default editable-field text is not pure black across all states."
-if ($main.Contains('FLinearColor(0.01, 0.01, 0.01, 1.0)')) {
-    throw "Obsolete near-black default editable-field text remains."
+Assert-Contains $main 'R = channels[1], G = channels[2], B = channels[3], A = 1.0' `
+    "Linear colors are not passed through UE4SS's supported struct-table form."
+if ($main.Contains('FLinearColor(')) {
+    throw "Unsupported FLinearColor Lua constructor remains."
 }
 Assert-Contains $main 'style.BackgroundColor' `
     "Editable-field background color support is missing."
