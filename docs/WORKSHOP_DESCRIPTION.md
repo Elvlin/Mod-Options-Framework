@@ -2,6 +2,12 @@ Mod Options Framework is a reusable in-game configuration framework for Palworld
 
 It adds one **Mod Options** entry to Palworld's existing Esc menu. Compatible mods appear in a paged list and receive their own native-style settings pages.
 
+## v0.1.8
+
+- Numeric and text input values now use pure-black text by default.
+- The native input background remains unchanged.
+- Custom consumer colors still override the default when supplied.
+
 ## v0.1.7
 
 - Mod authors may optionally customize page text and editable-field colors.

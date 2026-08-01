@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.7",
+    [string]$Version = "0.1.8",
     [string]$WorkshopPath = ""
 )
 
@@ -172,6 +172,13 @@ Assert-Contains $main 'style.FocusedForegroundColor' `
     "Focused editable-field text color coverage is missing."
 Assert-Contains $main 'style.ReadOnlyForegroundColor' `
     "Read-only editable-field text color coverage is missing."
+Assert-Contains $main 'if background_color ~= nil then' `
+    "Input background styling is no longer optional."
+Assert-Contains $main 'apply_input_appearance(input, "#000000", nil)' `
+    "Default editable-field text is not pure black across all states."
+if ($main.Contains('FLinearColor(0.01, 0.01, 0.01, 1.0)')) {
+    throw "Obsolete near-black default editable-field text remains."
+}
 Assert-Contains $main 'style.BackgroundColor' `
     "Editable-field background color support is missing."
 Assert-Contains $main '"button_text_color"' `

@@ -15,8 +15,9 @@ Developer documentation:
 - One native-style **Mod Options** entry in the Esc menu.
 - A paged list of every compatible registered mod.
 - Per-mod pages with native buttons and readable numeric/text inputs.
-- Optional consumer-defined text and editable-field colors; native defaults
-  remain unchanged for mods that do not opt in.
+- Pure-black editable-field text by default while preserving each native input
+  background.
+- Optional consumer-defined text and editable-field colors for mods that opt in.
 - Optional explanatory text directly beneath individual option labels.
 - Click-to-capture keyboard bindings with Escape cancellation.
 - **Apply**, **Restore Defaults**, **Back**, and page navigation.
@@ -47,9 +48,9 @@ and supports up to 64 registered mods per session.
 
 ## Optional appearance
 
-Existing consumers keep the framework's native colors automatically. A mod
-author may opt into schema-wide colors, then override an individual row when
-needed:
+Existing consumers automatically receive pure-black editable-field text while
+their native input backgrounds remain unchanged. A mod author may opt into
+schema-wide colors, then override an individual row when needed:
 
 ```lua
 appearance = {

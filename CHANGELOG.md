@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- Editable numeric and text fields now use pure-black text by default in
+  normal, focused, and read-only states.
+- Default input backgrounds remain unchanged.
+- Consumer-defined text/background pairs continue to override the defaults.
+
 ## 0.1.7
 
 - Added optional schema-level and per-option `appearance` colors for framework

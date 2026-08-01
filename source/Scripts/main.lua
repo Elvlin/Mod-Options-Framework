@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.7"
+local MOD_VERSION = "0.1.8"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -985,10 +985,12 @@ local function apply_input_appearance(input, text_color, background_color)
             style.ReadOnlyForegroundColor,
             text_color
         )
-        style.BackgroundColor = specified_slate_color(
-            style.BackgroundColor,
-            background_color
-        )
+        if background_color ~= nil then
+            style.BackgroundColor = specified_slate_color(
+                style.BackgroundColor,
+                background_color
+            )
+        end
         local text_style = style.TextStyle
         text_style.ColorAndOpacity = specified_slate_color(
             text_style.ColorAndOpacity,
@@ -1115,9 +1117,9 @@ local function create_input(state, option, value, x, y, width, height)
             log("Could not apply consumer input colors for " .. option.key)
         end
     else
-        pcall(function()
-            input:SetForegroundColor(FLinearColor(0.01, 0.01, 0.01, 1.0))
-        end)
+        if not apply_input_appearance(input, "#000000", nil) then
+            log("Could not apply default black input text for " .. option.key)
+        end
     end
     pcall(function()
         local font = input.WidgetStyle.Font
