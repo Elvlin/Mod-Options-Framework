@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.10",
+    [string]$Version = "0.1.11",
     [string]$WorkshopPath = ""
 )
 
@@ -196,6 +196,15 @@ Assert-Contains $main 'if background_color ~= nil then' `
     "Input background styling is no longer optional."
 Assert-Contains $main 'apply_input_appearance(input, "#000000", nil)' `
     "Default editable-field text is not pure black across all states."
+Assert-Contains $main 'local function add_canvas_like' `
+    "Native menu-content layout mirroring is missing."
+Assert-Contains $main 'slot:SetLayout(template_slot:GetLayout())' `
+    "Framework page does not copy Palworld's menu-content slot layout."
+Assert-Contains $main 'add_canvas_like(root, state.page, menu_content, 50)' `
+    "Framework page is not aligned to Palworld's menu-content region."
+if ($main.Contains('add_canvas_fill(root, state.page')) {
+    throw "Framework page must not stretch across the full viewport."
+}
 Assert-Contains $main 'R = channels[1], G = channels[2], B = channels[3], A = 1.0' `
     "Linear colors are not passed through UE4SS's supported struct-table form."
 if ($main.Contains('FLinearColor(')) {
