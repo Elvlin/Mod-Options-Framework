@@ -13,6 +13,7 @@ their own native-style settings pages with separate saved values.
 ## Features
 
 - One shared Mod Options entry.
+- Native content-region alignment on 16:9, Steam Deck, and ultrawide displays.
 - Separate namespaced settings page for every compatible mod.
 - Boolean, integer, decimal, enum, click-to-capture keybind, text, and section controls.
 - Pure-black editable-field text by default with native backgrounds unchanged.
@@ -66,6 +67,6 @@ responsible for server authority, validation, permissions, and replication.
 
 UE4SS Lua framework. This is not a PAK, LogicMod, or PalSchema mod.
 
-**Current version:** 0.1.10
+**Current version:** 0.1.11
 
 **Author:** Elv原则

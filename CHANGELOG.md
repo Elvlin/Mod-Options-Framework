@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.11
+
+- Fixed framework pages being positioned from the full viewport on ultrawide
+  displays instead of Palworld's centered menu-content region.
+- The framework now mirrors the native Options content slot once during menu
+  injection, preserving the existing 16:9 and Steam Deck layout without adding
+  polling or requiring consumer-mod changes.
+
 ## 0.1.10
 
 - Fixed default and consumer input colors failing at runtime because the
