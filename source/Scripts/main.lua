@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.12"
+local MOD_VERSION = "0.1.13"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -23,9 +23,11 @@ local PMO = {
     prefix = "PalModOptions.V1.",
     esc_menu_class = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC.WBP_MenuESC_C",
     esc_button_asset = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC_Button",
+    option_settings_asset = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/WBP_OptionSettings",
 }
 PMO.esc_menu_function = PMO.esc_menu_class .. ":"
 PMO.esc_button_class = PMO.esc_button_asset .. ".WBP_MenuESC_Button_C"
+PMO.option_settings_class = PMO.option_settings_asset .. ".WBP_OptionSettings_C"
 PMO.esc_button_click = PMO.esc_button_class
     .. ":BndEvt__WBP_MenuESC_Button_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
 
@@ -824,6 +826,22 @@ local function create_user_widget(world_context, class_path, asset_path)
     return ok and valid(widget) and widget or nil
 end
 
+local function is_ultrawide(world_context)
+    local layout_library = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+    if not valid(layout_library) or not valid(world_context) then
+        return false
+    end
+    local width = nil
+    local height = nil
+    pcall(function()
+        local size = layout_library:GetViewportSize(world_context)
+        width = tonumber(size.X)
+        height = tonumber(size.Y)
+    end)
+    return width ~= nil and height ~= nil and height > 0
+        and (width / height) > ((16.0 / 9.0) + 0.01)
+end
+
 local function add_canvas_child(panel, widget, x, y, width, height, z_order)
     if not valid(panel) or not valid(widget) then
         return nil
@@ -1580,6 +1598,7 @@ local function open_page(state)
     set_visibility(state.menu_buttons, PMO.collapsed)
     set_visibility(state.menu_content, PMO.collapsed)
     set_visibility(state.world_options, PMO.collapsed)
+    set_visibility(state.background, PMO.visible)
     set_visibility(state.page, PMO.visible)
     render_mod_list(state)
 end
@@ -1591,6 +1610,7 @@ local function close_page(state)
     state.page_open = false
     clear_dynamic(state)
     set_visibility(state.page, PMO.collapsed)
+    set_visibility(state.background, PMO.collapsed)
     set_visibility(state.menu_buttons, PMO.visible)
     set_visibility(state.menu_content, PMO.visible)
     set_visibility(
@@ -1632,6 +1652,7 @@ local function menu_state_healthy(
         and same_object(state.menu_buttons, menu_buttons)
         and same_object(state.menu_content, menu_content)
         and panel_contains(state.first_group, state.entry_button)
+        and (not state.ultrawide or panel_contains(state.root, state.background))
         and panel_contains(state.root, state.page)
 end
 
@@ -1646,7 +1667,7 @@ local function retire_menu_state(state)
     end
     state.disposed = true
     state.page_open = false
-    for _, widget in ipairs({ state.page, state.entry_button }) do
+    for _, widget in ipairs({ state.page, state.background, state.entry_button }) do
         if valid(widget) then
             pcall(function()
                 widget:RemoveFromParent()
@@ -1946,6 +1967,8 @@ local function inject(menu)
         inputs = {},
         control_buttons = {},
         dynamic_widgets = {},
+        background = false,
+        ultrawide = is_ultrawide(menu),
         page_open = false,
         disposed = false,
         view = "list",
@@ -1967,11 +1990,48 @@ local function inject(menu)
         end)
         return false
     end
+    if state.ultrawide then
+        pcall(function()
+            LoadAsset(PMO.option_settings_asset)
+        end)
+        local native_background = StaticFindObject(
+            PMO.option_settings_class .. ":WidgetTree.Image_238"
+        )
+        state.background = construct_widget("/Script/UMG.Image", state.widget_tree)
+        if not valid(native_background) or not valid(state.background)
+            or not valid(add_canvas_fill(root, state.background, 49)) then
+            for _, widget in ipairs({ state.background, state.entry_button }) do
+                if valid(widget) then
+                    pcall(function()
+                        widget:RemoveFromParent()
+                    end)
+                end
+            end
+            return false
+        end
+        local background_style_copied = false
+        pcall(function()
+            state.background:SetBrush(native_background.Brush)
+            state.background:SetColorAndOpacity(native_background.ColorAndOpacity)
+            background_style_copied = true
+        end)
+        if not background_style_copied then
+            for _, widget in ipairs({ state.background, state.entry_button }) do
+                pcall(function()
+                    widget:RemoveFromParent()
+                end)
+            end
+            return false
+        end
+        set_visibility(state.background, PMO.collapsed)
+    end
     state.page = construct_widget("/Script/UMG.CanvasPanel", state.widget_tree)
     if not valid(state.page) or not valid(add_canvas_fill(root, state.page, 50)) then
-        pcall(function()
-            state.entry_button:RemoveFromParent()
-        end)
+        for _, widget in ipairs({ state.background, state.entry_button }) do
+            pcall(function()
+                widget:RemoveFromParent()
+            end)
+        end
         return false
     end
     state.text_template = find_widget(menu, "BPPalTextBlock_WorldName")

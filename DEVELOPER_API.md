@@ -3,7 +3,7 @@
 API version: `1`
 
 This document defines the complete consumer contract for Mod Options Framework
-v0.1.12. A consumer is another UE4SS Lua mod that wants an in-game settings
+v0.1.13. A consumer is another UE4SS Lua mod that wants an in-game settings
 page.
 
 ## 1. Choose required or optional integration
