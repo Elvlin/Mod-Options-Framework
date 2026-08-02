@@ -1,12 +1,9 @@
 # Changelog
 
-## 0.1.11
+## 0.1.12
 
-- Fixed framework pages being positioned from the full viewport on ultrawide
-  displays instead of Palworld's centered menu-content region.
-- The framework now mirrors the native Options content slot once during menu
-  injection, preserving the existing 16:9 and Steam Deck layout without adding
-  polling or requiring consumer-mod changes.
+- Removed the v0.1.11 menu-content slot mirroring change.
+- Restored the framework page and all controls to their original layout.
 
 ## 0.1.10
 
