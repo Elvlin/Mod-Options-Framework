@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.11"
+local MOD_VERSION = "0.1.12"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -848,12 +848,11 @@ local function add_canvas_child(panel, widget, x, y, width, height, z_order)
     return slot
 end
 
-local function add_canvas_like(panel, widget, template_widget, z_order)
-    if not valid(panel) or not valid(widget) or not valid(template_widget) then
+local function add_canvas_fill(panel, widget, z_order)
+    if not valid(panel) or not valid(widget) then
         return nil
     end
     local slot = nil
-    local template_slot = nil
     pcall(function()
         slot = panel:AddChildToCanvas(widget)
     end)
@@ -861,27 +860,14 @@ local function add_canvas_like(panel, widget, template_widget, z_order)
         return nil
     end
     pcall(function()
-        template_slot = template_widget.Slot
-    end)
-    if not valid(template_slot) then
-        pcall(function()
-            widget:RemoveFromParent()
-        end)
-        return nil
-    end
-    local copied = false
-    pcall(function()
-        slot:SetLayout(template_slot:GetLayout())
-        slot:SetAutoSize(template_slot:GetAutoSize())
+        slot:SetAnchors({
+            Minimum = { X = 0.0, Y = 0.0 },
+            Maximum = { X = 1.0, Y = 1.0 },
+        })
+        slot:SetAlignment({ X = 0.0, Y = 0.0 })
+        slot:SetOffsets({ Left = 0.0, Top = 0.0, Right = 0.0, Bottom = 0.0 })
         slot:SetZOrder(z_order or 0)
-        copied = true
     end)
-    if not copied then
-        pcall(function()
-            widget:RemoveFromParent()
-        end)
-        return nil
-    end
     return slot
 end
 
@@ -1982,8 +1968,7 @@ local function inject(menu)
         return false
     end
     state.page = construct_widget("/Script/UMG.CanvasPanel", state.widget_tree)
-    if not valid(state.page)
-        or not valid(add_canvas_like(root, state.page, menu_content, 50)) then
+    if not valid(state.page) or not valid(add_canvas_fill(root, state.page, 50)) then
         pcall(function()
             state.entry_button:RemoveFromParent()
         end)

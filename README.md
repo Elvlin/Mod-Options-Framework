@@ -13,7 +13,6 @@ Developer documentation:
 ## What players receive
 
 - One native-style **Mod Options** entry in the Esc menu.
-- Native content-region alignment on 16:9, Steam Deck, and ultrawide displays.
 - A paged list of every compatible registered mod.
 - Per-mod pages with native buttons and readable numeric/text inputs.
 - Pure-black editable-field text by default while preserving each native input
