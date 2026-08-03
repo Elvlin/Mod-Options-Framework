@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14
+
+- Centered Mod Options pages on ultrawide displays by mirroring Palworld's
+  native centered menu-content slot.
+- Kept the v0.1.13 full-viewport ultrawide background and preserved the
+  existing full-fill page layout at 16:9, 16:10, and narrower aspect ratios.
+- Compatible consumer mods require no changes, and no polling was added.
+
 ## 0.1.13
 
 - Fixed the native Options background not filling ultrawide screens.
