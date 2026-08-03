@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.13",
+    [string]$Version = "0.1.14",
     [string]$WorkshopPath = ""
 )
 
@@ -196,6 +196,29 @@ Assert-Contains $main 'if background_color ~= nil then' `
     "Input background styling is no longer optional."
 Assert-Contains $main 'apply_input_appearance(input, "#000000", nil)' `
     "Default editable-field text is not pure black across all states."
+Assert-Contains $main 'local function add_canvas_like' `
+    "Native menu-content layout mirroring is missing."
+Assert-Contains $main 'slot:SetLayout(template_slot:GetLayout())' `
+    "Framework page does not copy Palworld's menu-content slot layout."
+Assert-Contains $main 'add_canvas_fill(root, state.background, 49)' `
+    "Ultrawide background no longer fills the whole viewport."
+$pageCreateStart = $main.IndexOf('state.page = construct_widget')
+$pageCreateEnd = $main.IndexOf('state.text_template', $pageCreateStart)
+if ($pageCreateStart -lt 0 -or $pageCreateEnd -le $pageCreateStart) {
+    throw "Framework page-construction block is missing."
+}
+$pageCreateBlock = $main.Substring(
+    $pageCreateStart,
+    $pageCreateEnd - $pageCreateStart
+)
+Assert-Contains $pageCreateBlock 'if state.ultrawide then' `
+    "Framework page layout is not selected by ultrawide state."
+Assert-Contains $pageCreateBlock `
+    'page_slot = add_canvas_like(root, state.page, menu_content, 50)' `
+    "Ultrawide framework page is not centered on Palworld's content slot."
+Assert-Contains $pageCreateBlock `
+    'page_slot = add_canvas_fill(root, state.page, 50)' `
+    "Standard-aspect framework page no longer preserves its full-fill layout."
 Assert-Contains $main 'R = channels[1], G = channels[2], B = channels[3], A = 1.0' `
     "Linear colors are not passed through UE4SS's supported struct-table form."
 if ($main.Contains('FLinearColor(')) {

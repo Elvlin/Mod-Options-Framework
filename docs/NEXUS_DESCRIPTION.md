@@ -13,6 +13,8 @@ their own native-style settings pages with separate saved values.
 ## Features
 
 - One shared Mod Options entry.
+- Screen-centered Mod Options pages and full native background coverage on
+  ultrawide displays.
 - Separate namespaced settings page for every compatible mod.
 - Boolean, integer, decimal, enum, click-to-capture keybind, text, and section controls.
 - Pure-black editable-field text by default with native backgrounds unchanged.
@@ -66,6 +68,6 @@ responsible for server authority, validation, permissions, and replication.
 
 UE4SS Lua framework. This is not a PAK, LogicMod, or PalSchema mod.
 
-**Current version:** 0.1.13
+**Current version:** 0.1.14
 
 **Author:** Elv原则

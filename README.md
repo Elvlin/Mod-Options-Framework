@@ -13,6 +13,8 @@ Developer documentation:
 ## What players receive
 
 - One native-style **Mod Options** entry in the Esc menu.
+- Screen-centered Mod Options pages on ultrawide displays, with the existing
+  16:9 and 16:10 layout preserved.
 - A paged list of every compatible registered mod.
 - Per-mod pages with native buttons and readable numeric/text inputs.
 - Pure-black editable-field text by default while preserving each native input
