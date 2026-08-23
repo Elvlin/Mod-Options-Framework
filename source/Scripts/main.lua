@@ -1026,7 +1026,7 @@ local function create_text(
 end
 
 local function apply_input_appearance(input, text_color, background_color)
-    local style_ok = pcall(function()
+    local style_ok, style_err = pcall(function()
         local style = input.WidgetStyle
         style.ForegroundColor = specified_slate_color(
             style.ForegroundColor,
@@ -1052,12 +1052,24 @@ local function apply_input_appearance(input, text_color, background_color)
             text_color
         )
         style.TextStyle = text_style
-        input:SetWidgetStyle(style)
+        if not pcall(function() input:SetWidgetStyle(style) end) then
+            input.WidgetStyle = style
+        end
     end)
-    local foreground_ok = pcall(function()
+    local foreground_ok, foreground_err = pcall(function()
         input:SetForegroundColor(srgb_color(text_color))
     end)
-    return style_ok and foreground_ok
+    if style_ok and foreground_ok then
+        return true
+    end
+    local parts = {}
+    if not style_ok then
+        parts[#parts + 1] = "SetWidgetStyle: " .. tostring(style_err)
+    end
+    if not foreground_ok then
+        parts[#parts + 1] = "SetForegroundColor: " .. tostring(foreground_err)
+    end
+    return false, table.concat(parts, "; ")
 end
 
 local function set_button_text(button, text)
@@ -1164,16 +1176,20 @@ local function create_input(state, option, value, x, y, width, height)
         "input_background_color"
     )
     if input_text_color ~= nil and input_background_color ~= nil then
-        if not apply_input_appearance(
-                input,
-                input_text_color,
-                input_background_color
-            ) then
-            log("Could not apply consumer input colors for " .. option.key)
+        local ok, why = apply_input_appearance(
+            input,
+            input_text_color,
+            input_background_color
+        )
+        if not ok then
+            log("Could not apply consumer input colors for " .. option.key
+                .. " - " .. tostring(why))
         end
     else
-        if not apply_input_appearance(input, "#000000", nil) then
-            log("Could not apply default black input text for " .. option.key)
+        local ok, why = apply_input_appearance(input, "#000000", nil)
+        if not ok then
+            log("Could not apply default black input text for " .. option.key
+                .. " - " .. tostring(why))
         end
     end
     pcall(function()
