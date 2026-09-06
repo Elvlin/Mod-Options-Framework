@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.16
+
+- Fixed framework chrome and consumer localization maps falling back to English
+  when UE4SS returns `GetCurrentLanguage()` as reflected FString userdata.
+- Fixed Workshop activation-file deployment by installing a complete runtime
+  directory containing both `Scripts` and `enabled.txt`; the loader skipped
+  the previous standalone file target.
+- Bumped the package version so existing v0.1.15 installations receive these
+  fixes when Palworld next deploys the updated Workshop package.
+
+## 0.1.15
+
+- Fixed the Mod Options button sometimes never appearing after startup by
+  registering the existing Esc-menu construction recovery hook immediately.
+- Fixed an injected button becoming unresponsive after a map transition by
+  retaining its live menu state until Palworld actually destroys that menu.
+- Kept recovery event-driven with no polling, object scan, or consumer changes.
+
 ## 0.1.14
 
 - Centered Mod Options pages on ultrawide displays by mirroring Palworld's

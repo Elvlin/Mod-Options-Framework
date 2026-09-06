@@ -2,6 +2,18 @@ Mod Options Framework is a reusable in-game configuration framework for Palworld
 
 It adds one **Mod Options** entry to Palworld's existing Esc menu. Compatible mods appear in a paged list and receive their own native-style settings pages.
 
+## v0.1.16
+
+- Fixed the menu and compatible mod translations remaining in English.
+- Fixed installation of the activation file required by UE4SS.
+- Existing installations update when Palworld restarts after downloading this version.
+
+## v0.1.15
+
+- Fixed the Mod Options button sometimes not appearing after startup.
+- Fixed the button becoming unresponsive after some map transitions.
+- Recovery remains event-driven with no polling or consumer-mod changes.
+
 ## v0.1.14
 
 - Centered Mod Options pages on the physical screen on ultrawide displays.

@@ -82,6 +82,12 @@ responsible for server authority, validation, permissions, and replication.
 
 ## Updating
 
+Version 0.1.16 corrects language detection and Workshop activation-file
+deployment. Workshop packages install the contents of `Runtime/`, including
+`Scripts/` and `enabled.txt`, into the framework's mod folder. The manual ZIP
+keeps those two entries at its root. Restart Palworld after downloading the
+update so its mod loader deploys the new version.
+
 Back up `Scripts/config` before replacing a manual installation. Workshop
 deployment normally maintains the managed package, but mod-manager removal or
 a clean reinstall can remove its local settings files.

@@ -226,8 +226,24 @@ local aliases = {
 
 local current_language = "en"
 
+local function language_string(value)
+    if type(value) == "string" then
+        return value
+    elseif value == nil then
+        return ""
+    end
+
+    -- Reflected FString returns are userdata on current UE4SS builds.
+    -- Lua's tostring() formats that userdata as its wrapper address, so use
+    -- FString:ToString() and accept only the resulting native Lua string.
+    local ok, unwrapped = pcall(function()
+        return value:ToString()
+    end)
+    return ok and type(unwrapped) == "string" and unwrapped or ""
+end
+
 local function normalize(language)
-    language = tostring(language or ""):gsub("_", "-")
+    language = language_string(language):gsub("_", "-")
     local lower = language:lower()
     if aliases[lower] ~= nil then
         return aliases[lower]

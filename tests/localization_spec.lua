@@ -9,6 +9,14 @@ StaticFindObject = function()
     }
 end
 
+local function reflected_fstring(value)
+    return {
+        ToString = function()
+            return value
+        end,
+    }
+end
+
 local cases = {
     { "en", "en" },
     { "zh-CN", "zh-Hans" },
@@ -29,14 +37,24 @@ local cases = {
     { "pl-PL", "pl" },
 }
 
-for _, case in ipairs(cases) do
-    active_language = case[1]
+local function assert_language(raw, expected)
+    active_language = raw
     package.loaded.localization = nil
     local localization = require("localization")
-    assert(localization.language() == case[2])
+    assert(localization.language() == expected)
     assert(localization.text("mod_options") ~= "")
     assert(localization.text("apply") ~= "")
     assert(localization.text("page", 1, 2) ~= "")
+    local consumer_labels = { en = "consumer fallback" }
+    consumer_labels[expected] = "consumer translation"
+    assert(localization.localized(consumer_labels) == "consumer translation")
 end
+
+for _, case in ipairs(cases) do
+    assert_language(case[1], case[2])
+    assert_language(reflected_fstring(case[1]), case[2])
+end
+
+assert_language({}, "en")
 
 print("Mod Options Framework localization specification passed")

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.14",
+    [string]$Version = "0.1.16",
     [string]$WorkshopPath = ""
 )
 
@@ -122,6 +122,7 @@ if ($WorkshopPath -ne "") {
     }
 
     $ownedPaths = @(
+        "Runtime",
         "Scripts",
         "DeveloperSDK",
         "Examples",
@@ -149,11 +150,10 @@ if ($WorkshopPath -ne "") {
         }
     }
 
-    Copy-Item -LiteralPath (Join-Path $sourceRoot "Scripts") `
-        -Destination $workshopRoot -Recurse
-    Copy-FrameworkFile `
-        (Join-Path $sourceRoot "enabled.txt") `
-        (Join-Path $workshopRoot "enabled.txt")
+    # The loader enumerates directory targets; an individual enabled.txt target
+    # is skipped. The trailing slash installs Runtime's contents at the mod root.
+    Copy-Item -LiteralPath $stageRoot `
+        -Destination (Join-Path $workshopRoot "Runtime") -Recurse
     Copy-FrameworkFile $infoPath (Join-Path $workshopRoot "Info.json")
     Copy-FrameworkFile $thumbnailSource (Join-Path $workshopRoot "thumbnail.png")
     Copy-FrameworkFile `

@@ -1,5 +1,5 @@
 local MOD_NAME = "[PalModOptions]"
-local MOD_VERSION = "0.1.14"
+local MOD_VERSION = "0.1.16"
 local json = require("pmo_json")
 local i18n = require("localization")
 
@@ -16,6 +16,7 @@ local PMO = {
     epochs = {},
     mods = {},
     mods_by_id = {},
+    construct_hook_installed = false,
     hooks_installed = false,
     capture_bindings_installed = false,
     capture_state = nil,
@@ -1864,9 +1865,33 @@ local function find_state_action(widget)
     return nil, nil
 end
 
+local function install_construct_hook()
+    if PMO.construct_hook_installed then
+        return true
+    end
+    local ok, hook_error = pcall(function()
+        RegisterHook(PMO.esc_menu_function .. "Construct", function(Context)
+            local menu = callback_value(Context)
+            local address = raw_address(menu)
+            if address ~= nil then
+                PMO.queue_injection(menu)
+            end
+        end)
+    end)
+    if not ok then
+        log("Escape-menu construction hook deferred: " .. tostring(hook_error))
+        return false
+    end
+    PMO.construct_hook_installed = true
+    return true
+end
+
 local function install_hooks()
     if PMO.hooks_installed then
         return true
+    end
+    if not install_construct_hook() then
+        return false
     end
     local ok, hook_error = pcall(function()
         RegisterHook(PMO.esc_button_click, function(Context)
@@ -1887,13 +1912,6 @@ local function install_hooks()
                     close_page(state)
                 end
                 return false
-            end
-        end)
-        RegisterHook(PMO.esc_menu_function .. "Construct", function(Context)
-            local menu = callback_value(Context)
-            local address = raw_address(menu)
-            if address ~= nil then
-                PMO.queue_injection(menu)
             end
         end)
         RegisterHook(PMO.esc_menu_function .. "Destruct", function(Context)
@@ -2121,11 +2139,11 @@ RegisterLoadMapPreHook(function()
     for address, _ in pairs(PMO.epochs) do
         PMO.epochs[address] = PMO.epochs[address] + 1
     end
-    PMO.states = {}
     PMO.candidates = {}
 end)
 
 install_capture_bindings()
+install_construct_hook()
 
 NotifyOnNewObject(PMO.esc_menu_class, function(menu)
     PMO.queue_injection(menu)

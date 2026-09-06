@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.14",
+    [string]$Version = "0.1.16",
     [string]$WorkshopPath = ""
 )
 
@@ -64,7 +64,7 @@ if (@($info.InstallRule).Count -ne 2) {
 }
 foreach ($rule in @($info.InstallRule)) {
     if ($rule.Type -ne "Lua" `
-        -or (@($rule.Targets) -join ",") -ne "./Scripts,./enabled.txt") {
+        -or (@($rule.Targets) -join ",") -ne "./Runtime/") {
         throw "Unexpected framework install rule."
     }
 }
@@ -136,6 +136,8 @@ try {
 
 $main = Get-Content -LiteralPath (Join-Path $sourceRoot "Scripts\main.lua") `
     -Raw -Encoding UTF8
+$localization = Get-Content -LiteralPath `
+    (Join-Path $sourceRoot "Scripts\localization.lua") -Raw -Encoding UTF8
 $sdk = Get-Content -LiteralPath (Join-Path $projectRoot "sdk\PalModOptionsClient.lua") `
     -Raw -Encoding UTF8
 $developerDocs = Get-Content -LiteralPath (Join-Path $projectRoot "DEVELOPER_API.md") `
@@ -152,6 +154,25 @@ if ($main.Contains("LoopAsync(") -or $main.Contains("ForEachUObject(") `
 }
 Assert-Contains $main 'attempt < 4' "Menu injection retry is not bounded."
 Assert-Contains $main 'RegisterLoadMapPreHook' "Map lifecycle cleanup is missing."
+Assert-Contains $main 'local function install_construct_hook()' `
+    "Startup menu-construction recovery is missing."
+Assert-Contains $main 'install_capture_bindings()' `
+    "Key-capture setup is missing."
+$startupConstructHook = $main.LastIndexOf('install_construct_hook()')
+$newObjectNotification = $main.LastIndexOf('NotifyOnNewObject(PMO.esc_menu_class')
+if ($startupConstructHook -lt 0 -or $newObjectNotification -lt 0 `
+    -or $startupConstructHook -gt $newObjectNotification) {
+    throw "The menu-construction recovery hook must install during framework startup."
+}
+$loadMapStart = $main.IndexOf('RegisterLoadMapPreHook(function()')
+$loadMapEnd = $main.IndexOf('end)', $loadMapStart)
+if ($loadMapStart -lt 0 -or $loadMapEnd -lt $loadMapStart) {
+    throw "Map lifecycle cleanup block is malformed."
+}
+$loadMapBlock = $main.Substring($loadMapStart, $loadMapEnd - $loadMapStart)
+if ($loadMapBlock.Contains('PMO.states = {}')) {
+    throw "Map loading must not orphan an injected button by erasing its live state."
+}
 Assert-Contains $main 'local function menu_state_healthy' `
     "Menu injection health validation is missing."
 Assert-Contains $main 'panel_contains(state.first_group, state.entry_button)' `
@@ -182,6 +203,13 @@ Assert-Contains $main '"text"' "Text controls are missing."
 Assert-Contains $main '"section"' "Section controls are missing."
 Assert-Contains $main 'local function option_description(option)' `
     "Option-description localization is missing."
+Assert-Contains $localization 'local function language_string(value)' `
+    "Reflected language values are not normalized through a dedicated converter."
+Assert-Contains $localization 'return value:ToString()' `
+    "Reflected FString language values are not converted to native Lua strings."
+if ($localization.Contains('language = tostring(language or "")')) {
+    throw "Language normalization must not stringify reflected FString wrapper addresses."
+}
 Assert-Contains $main 'y + (help ~= "" and 0 or 10)' `
     "Rows without descriptions no longer preserve their original label position."
 Assert-Contains $main 'option.appearance' `
@@ -329,10 +357,10 @@ if ($WorkshopPath -ne "") {
         ".workshop.json",
         "thumbnail.png",
         "Info.json",
-        "enabled.txt",
-        "Scripts\main.lua",
-        "Scripts\localization.lua",
-        "Scripts\pmo_json.lua",
+        "Runtime\enabled.txt",
+        "Runtime\Scripts\main.lua",
+        "Runtime\Scripts\localization.lua",
+        "Runtime\Scripts\pmo_json.lua",
         "README.md",
         "DEVELOPER_API.md",
         "WORKSHOP_DESCRIPTION.md",
@@ -357,6 +385,23 @@ if ($WorkshopPath -ne "") {
     if ($nestedInfo.Count -ne 0) {
         throw "Workshop staging must not contain nested mod packages: $($nestedInfo.FullName -join ', ')"
     }
+    # Resolve the actual directory payload, rather than checking for a marker
+    # somewhere in the upload folder. Both client and server must deploy it.
+    foreach ($rule in @($stagedInfo.InstallRule)) {
+        if ($rule.Type -ne "Lua" -or (@($rule.Targets) -join ",") -ne "./Runtime/") {
+            throw "Staged install rule must deploy the complete Runtime directory contents."
+        }
+        $payloadRoot = Join-Path $workshopRoot $rule.Targets[0]
+        if (-not (Test-Path -LiteralPath $payloadRoot -PathType Container)) {
+            throw "Install target must be a directory: $payloadRoot"
+        }
+        $payloadEntries = @(Get-ChildItem -LiteralPath $payloadRoot -File -Recurse -Force |
+            ForEach-Object { [System.IO.Path]::GetRelativePath($payloadRoot, $_.FullName).Replace('\', '/') } |
+            Sort-Object)
+        if (($payloadEntries -join ",") -ne ($expectedRuntimeEntries -join ",")) {
+            throw "Install target must contain exactly the runtime files, including enabled.txt."
+        }
+    }
     foreach ($relativePath in @(
         "Scripts\main.lua",
         "Scripts\localization.lua",
@@ -364,7 +409,7 @@ if ($WorkshopPath -ne "") {
         "enabled.txt"
     )) {
         $stagedHash = (Get-FileHash `
-            -LiteralPath (Join-Path $workshopRoot $relativePath) `
+            -LiteralPath (Join-Path $workshopRoot "Runtime\$relativePath") `
             -Algorithm SHA256).Hash
         $sourceHash = (Get-FileHash `
             -LiteralPath (Join-Path $sourceRoot $relativePath) `
