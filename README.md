@@ -28,6 +28,8 @@ Developer documentation:
 - Cross-field validation for related settings such as minimum and maximum.
 - One-time migration seeds that do not change **Restore Defaults**.
 - Explicit restart messaging supplied by each consumer mod.
+- Optional one-click **Save & restart game** for mods that need a full
+  restart (Steam relaunch; save-and-quit elsewhere).
 - No per-frame update, actor scan, recurring timer, or background settings poll.
 
 The framework does not add gameplay settings by itself. With no compatible
@@ -126,6 +128,9 @@ recurring timer, per-frame callback, actor scan, or permanent settings poll.
 - `restart_mod` asks UE4SS to restart only that consumer when supported.
 - `game_restart` saves immediately and tells the player a full restart is
   required.
+- With `offer_restart`, that page also offers a button that saves through
+  Palworld's own Return to Title, quits once the title map has loaded, and
+  relaunches through Steam.
 - The framework never interprets executable Lua supplied by another mod.
   Registration manifests are JSON data only.
 

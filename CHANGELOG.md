@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Added the optional `offer_restart` schema flag: after an Apply that needs a
+  game restart, a **Save & restart game** button saves through Palworld's own
+  Return to Title, quits once the title map has loaded, and relaunches through
+  Steam (**Save & quit game** on non-Steam installs).
+- The button is never automatic, disappears when a change is staged, and the
+  request expires if the title screen never arrives. No polling was added.
+- Added `pmo_restart.lua` (pure helpers), `tests/restart_spec.lua`, and five
+  new framework strings in all 17 locales.
+
 ## 0.1.16
 
 - Fixed framework chrome and consumer localization maps falling back to English

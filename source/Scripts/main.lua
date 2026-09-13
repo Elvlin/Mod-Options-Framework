@@ -2,6 +2,7 @@ local MOD_NAME = "[PalModOptions]"
 local MOD_VERSION = "0.1.16"
 local json = require("pmo_json")
 local i18n = require("localization")
+local restart = require("pmo_restart")
 
 local PMO = {
     api_version = 1,
@@ -25,6 +26,7 @@ local PMO = {
     esc_menu_class = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC.WBP_MenuESC_C",
     esc_button_asset = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC_Button",
     option_settings_asset = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/WBP_OptionSettings",
+    restart_pending = nil,
 }
 PMO.esc_menu_function = PMO.esc_menu_class .. ":"
 PMO.esc_button_class = PMO.esc_button_asset .. ".WBP_MenuESC_Button_C"
@@ -158,6 +160,22 @@ end
 
 PMO.script_directory = script_directory()
 PMO.config_directory = PMO.script_directory .. "\\config"
+PMO.binaries_directory = restart.binaries_directory(PMO.script_directory)
+PMO.launcher = restart.detect_launcher(PMO.binaries_directory, function(path)
+    local file = io.open(path, "r")
+    if file == nil then
+        return false
+    end
+    file:close()
+    return true
+end)
+PMO.relaunch_command = restart.relaunch_command(
+    PMO.launcher,
+    restart.process_name,
+    restart.steam_app_id
+)
+log("Restart button relaunch: " .. (PMO.launcher or "unsupported (save & quit only)")
+    .. " from " .. tostring(PMO.binaries_directory))
 PMO.session = string.format(
     "%d_%s",
     os.time(),
@@ -457,6 +475,12 @@ local function normalize_schema(raw, registry_id)
         and apply_mode ~= "game_restart" then
         return nil, "apply_mode must be event, restart_mod, or game_restart"
     end
+    if raw.offer_restart ~= nil and type(raw.offer_restart) ~= "boolean" then
+        return nil, "offer_restart must be a boolean"
+    end
+    if raw.offer_restart == true and apply_mode == "event" then
+        return nil, "offer_restart requires apply_mode restart_mod or game_restart"
+    end
     local appearance, appearance_error = normalize_appearance(
         raw.appearance,
         "schema " .. registry_id
@@ -474,6 +498,7 @@ local function normalize_schema(raw, registry_id)
         version = math.max(1, math.floor(tonumber(raw.version) or 1)),
         apply_mode = apply_mode,
         mod_folder = safe_identifier(raw.mod_folder) and raw.mod_folder or raw.id,
+        offer_restart = raw.offer_restart == true,
         appearance = appearance,
         options = {},
         constraints = {},
@@ -1243,6 +1268,24 @@ local function clear_dynamic(state)
     state.control_buttons = {}
     state.first_focus = nil
     state.status_text = nil
+    state.restart_button = nil
+end
+
+-- Any staged change invalidates the offer: a restart would load the saved
+-- values, not the ones now on screen, so the button goes away until Apply.
+local function clear_restart_offer(state)
+    state.restart_offer = nil
+    local button = state.restart_button
+    state.restart_button = nil
+    if valid(button) then
+        local address = object_address(button)
+        if address ~= nil then
+            state.actions[address] = nil
+        end
+        pcall(function()
+            button:RemoveFromParent()
+        end)
+    end
 end
 
 local function state_status(state, message)
@@ -1297,6 +1340,7 @@ local function finish_key_capture(state, key_name)
     PMO.capture_state = nil
     shared_set(PMO.prefix .. "CaptureActive", false)
     state.pending_status = i18n.text("staged")
+    clear_restart_offer(state)
     set_button_text(state.control_buttons[key], keybind_label(key_name))
     state_status(state, state.pending_status)
     local button = state.control_buttons[key]
@@ -1459,6 +1503,9 @@ render_option_page = function(state, preserve_status)
         return
     end
     local old_status = preserve_status and state.pending_status or nil
+    if not preserve_status then
+        state.restart_offer = nil
+    end
     clear_dynamic(state)
     state.appearance = schema.appearance
     state.view = "options"
@@ -1571,7 +1618,7 @@ render_option_page = function(state, preserve_status)
         old_status or "",
         200,
         618,
-        1060,
+        state.restart_offer ~= nil and 700 or 1060,
         72,
         13,
         true,
@@ -1623,6 +1670,22 @@ render_option_page = function(state, preserve_status)
             52,
             { kind = "option_next" }
         )
+    end
+    -- Created after Apply so Apply keeps first focus; a controller user
+    -- never lands on the restart button by pressing confirm twice.
+    if state.restart_offer ~= nil then
+        state.restart_button = create_button(
+            state,
+            i18n.text(state.restart_offer.relaunch and "restart_now" or "quit_now"),
+            920,
+            628,
+            340,
+            50,
+            { kind = "restart_game" }
+        )
+        if PMO.restart_pending ~= nil then
+            set_widget_enabled(state.restart_button, false)
+        end
     end
     focus_button(state.first_focus)
 end
@@ -1724,6 +1787,7 @@ local function select_mod(state, id)
     state.pending = deep_copy(schema.values)
     state.option_page = 1
     state.pending_status = ""
+    state.restart_offer = nil
     render_option_page(state)
 end
 
@@ -1764,6 +1828,7 @@ local function apply_mod_settings(state)
         return
     end
     local message = i18n.text("applied")
+    local needs_game_restart = false
     if schema.apply_mode == "restart_mod" then
         message = i18n.text("restart_mod")
         if type(RestartMod) == "function" then
@@ -1775,12 +1840,114 @@ local function apply_mod_settings(state)
             end)
         else
             message = i18n.text("restart_game")
+            needs_game_restart = true
         end
     elseif schema.apply_mode == "game_restart" then
         message = i18n.text("restart_game")
+        needs_game_restart = true
+    end
+    state.restart_offer = nil
+    if needs_game_restart and schema.offer_restart then
+        state.restart_offer = { relaunch = PMO.relaunch_command ~= nil }
     end
     state.pending_status = message
     render_option_page(state, true)
+end
+
+-- Same exit Palworld's own title-screen Quit button takes.
+local function quit_game()
+    local controller = nil
+    pcall(function()
+        controller = FindFirstOf("PlayerController")
+    end)
+    local library = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    local ok = false
+    if valid(library) and valid(controller) then
+        ok = pcall(function()
+            library:QuitGame(controller, controller, 0, false)
+        end)
+    end
+    if not ok and valid(controller) then
+        ok = pcall(function()
+            controller:ConsoleCommand("quit")
+        end)
+    end
+    if not ok then
+        log("Could not quit Palworld for the requested restart; quit manually")
+    end
+    return ok
+end
+
+-- Fires from the engine map-load event once Return to Title has finished
+-- saving and travelling to the title map. Idempotent, and the grace delay
+-- mirrors a player reaching for Quit.
+local function finish_game_restart(reason)
+    local pending = PMO.restart_pending
+    if pending == nil or pending.done then
+        return
+    end
+    pending.done = true
+    log("Title reached (" .. tostring(reason) .. "); quitting Palworld"
+        .. (pending.relaunch and " for relaunch" or ""))
+    ExecuteInGameThreadWithDelay(3000, function()
+        if PMO.restart_pending == pending then
+            PMO.restart_pending = nil
+            quit_game()
+        end
+    end)
+end
+
+-- Player pressed the restart button: run Palworld's own Return to Title
+-- (it saves the world first), then spawn the relaunch helper. Nothing is
+-- forced: if the title never arrives the request simply expires.
+local function begin_game_restart(state)
+    if state == nil or state.disposed or state.selected == nil
+        or state.restart_offer == nil or PMO.restart_pending ~= nil then
+        return
+    end
+    local relaunch = state.restart_offer.relaunch == true
+    if not valid(state.menu) then
+        state_status(state, i18n.text("restart_failed"))
+        return
+    end
+    local pending = { relaunch = relaunch, done = false }
+    PMO.restart_pending = pending
+    set_widget_enabled(state.restart_button, false)
+    state.pending_status = i18n.text(relaunch and "restarting" or "quitting")
+    state_status(state, state.pending_status)
+    local menu = state.menu
+    -- Deferred off the button-click hook, like RestartMod above, so the
+    -- menu's own Return to Title graph does not run inside our click handler.
+    ExecuteInGameThreadWithDelay(50, function()
+        if PMO.restart_pending ~= pending then
+            return
+        end
+        local ok, call_error = pcall(function()
+            menu:ConfirmReturnTitle(true)
+        end)
+        if not ok then
+            log("Return to Title request failed: " .. tostring(call_error))
+            PMO.restart_pending = nil
+            set_widget_enabled(state.restart_button, true)
+            state_status(state, i18n.text("restart_failed"))
+            return
+        end
+        if relaunch and not restart.spawn(PMO.relaunch_command) then
+            -- The game is already heading to the title screen; without a
+            -- helper there is nothing to relaunch it, so do not quit.
+            log("Relaunch helper failed to start; leaving Palworld at the title screen")
+            PMO.restart_pending = nil
+            return
+        end
+        -- One-shot expiry, no polling: if Return to Title never completes
+        -- (dialog cancelled, disconnect, error) the request is dropped.
+        ExecuteInGameThreadWithDelay(120000, function()
+            if PMO.restart_pending == pending and not pending.done then
+                PMO.restart_pending = nil
+                log("Restart request expired before the title screen appeared")
+            end
+        end)
+    end)
 end
 
 local function handle_action(state, action)
@@ -1816,8 +1983,10 @@ local function handle_action(state, action)
             (state.option_page or 1) + (kind == "option_next" and 1 or -1)
         )
         state.pending_status = i18n.text("staged")
+        state.restart_offer = nil
         render_option_page(state, true)
     elseif kind == "toggle" then
+        clear_restart_offer(state)
         state.pending[action.key] = state.pending[action.key] ~= true
         set_button_text(
             state.control_buttons[action.key],
@@ -1825,6 +1994,7 @@ local function handle_action(state, action)
         )
         state_status(state, i18n.text("staged"))
     elseif kind == "cycle" then
+        clear_restart_offer(state)
         local option = find_option(state.selected, action.key)
         if option ~= nil then
             local index = current_choice(option, state.pending[action.key])
@@ -1839,11 +2009,14 @@ local function handle_action(state, action)
             begin_key_capture(state, action.key)
         end
     elseif kind == "defaults" then
+        state.restart_offer = nil
         state.pending = default_values(state.selected)
         state.pending_status = i18n.text("defaults_staged")
         render_option_page(state, true)
     elseif kind == "apply" then
         apply_mod_settings(state)
+    elseif kind == "restart_game" then
+        begin_game_restart(state)
     end
 end
 
@@ -2142,8 +2315,24 @@ RegisterLoadMapPreHook(function()
     PMO.candidates = {}
 end)
 
+-- One engine event, registered once: the post-load hook fires after the
+-- title map that Return to Title travels to has finished loading.
+local function install_restart_hooks()
+    local map_ok, map_error = pcall(function()
+        RegisterLoadMapPostHook(function()
+            if PMO.restart_pending ~= nil then
+                finish_game_restart("map loaded")
+            end
+        end)
+    end)
+    if not map_ok then
+        log("Restart map hook unavailable: " .. tostring(map_error))
+    end
+end
+
 install_capture_bindings()
 install_construct_hook()
+install_restart_hooks()
 
 NotifyOnNewObject(PMO.esc_menu_class, function(menu)
     PMO.queue_injection(menu)

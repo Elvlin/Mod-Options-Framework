@@ -152,6 +152,7 @@ end)
 | Field | Purpose |
 |---|---|
 | `mod_folder` | UE4SS folder used by `restart_mod`; defaults to `id` |
+| `offer_restart` | `true` adds a **Save & restart game** button after an Apply that needs a game restart; see Apply modes |
 | `description` | English/fallback help text |
 | `titles` | Localized title map |
 | `descriptions` | Localized description map |
@@ -437,6 +438,36 @@ timer just to watch settings.
 
 If the current UE4SS build does not expose `RestartMod`, `restart_mod` falls
 back to a game-restart message.
+
+### Optional restart button
+
+Set `offer_restart = true` on a schema whose `apply_mode` is `game_restart`
+(or `restart_mod`, for builds where the UE4SS `RestartMod` fallback applies).
+After an Apply that ends in the restart-required status, the framework adds a
+**Save & restart game** button beside that status. Nothing happens until the
+player presses it:
+
+1. The framework calls Palworld's own Return to Title, which saves the world
+   and travels to the title map exactly as the Esc-menu button does.
+2. On a Steam install it starts a detached helper (`start /min powershell`)
+   that waits for the game process to exit and relaunches Palworld through
+   `steam://rungameid/1623730`.
+3. Once the title map has loaded (the engine's post-load map hook), the
+   framework waits three seconds and quits through
+   `KismetSystemLibrary.QuitGame`, the same path as the title-screen Quit.
+
+A Steam install is recognised by its `steamapps\common` library path or by
+the engine's Steamworks DLL. Elsewhere (Game Pass, Xbox) the button reads
+**Save & quit game** and step 2 is skipped; the framework logs which case
+applies at startup. Any staged change removes the
+button until the next Apply, because a restart loads the saved values rather
+than the ones on screen. If Return to Title never reaches the title map, the
+request expires after two minutes and the game is left running. The feature
+adds no polling: one deferred call, one expiry timer, and existing engine
+events.
+
+Schemas with `apply_mode = "event"` are rejected when they set
+`offer_restart`.
 
 ## 6. Storage and migration
 

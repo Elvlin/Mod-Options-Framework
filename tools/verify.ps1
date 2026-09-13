@@ -29,6 +29,7 @@ $required = @(
     (Join-Path $sourceRoot "Scripts\main.lua"),
     (Join-Path $sourceRoot "Scripts\localization.lua"),
     (Join-Path $sourceRoot "Scripts\pmo_json.lua"),
+    (Join-Path $sourceRoot "Scripts\pmo_restart.lua"),
     (Join-Path $sourceRoot "Scripts\config\README.txt"),
     (Join-Path $sourceRoot "enabled.txt"),
     (Join-Path $projectRoot "sdk\PalModOptionsClient.lua"),
@@ -74,6 +75,7 @@ $expectedRuntimeEntries = @(
     "Scripts/localization.lua",
     "Scripts/main.lua",
     "Scripts/pmo_json.lua",
+    "Scripts/pmo_restart.lua",
     "enabled.txt"
 ) | Sort-Object
 $runtimePrefix = $runtimeRoot.TrimEnd('\') + '\'
@@ -106,6 +108,7 @@ $luaFiles = @(
     (Join-Path $sourceRoot "Scripts\main.lua"),
     (Join-Path $sourceRoot "Scripts\localization.lua"),
     (Join-Path $sourceRoot "Scripts\pmo_json.lua"),
+    (Join-Path $sourceRoot "Scripts\pmo_restart.lua"),
     (Join-Path $projectRoot "sdk\PalModOptionsClient.lua")
 )
 foreach ($luaPath in $luaFiles) {
@@ -121,7 +124,8 @@ try {
         "json_spec.lua",
         "sdk_spec.lua",
         "sdk_startup_spec.lua",
-        "localization_spec.lua"
+        "localization_spec.lua",
+        "restart_spec.lua"
     )) {
         $specOutput = @(& npx --yes --package=fengari-node-cli fengari $spec 2>&1)
         $specOutput | Write-Output
