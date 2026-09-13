@@ -44,6 +44,11 @@ local function assert_language(raw, expected)
     assert(localization.language() == expected)
     assert(localization.text("mod_options") ~= "")
     assert(localization.text("apply") ~= "")
+    assert(localization.text("restart_now") ~= "")
+    assert(localization.text("quit_now") ~= "")
+    assert(localization.text("restarting") ~= "")
+    assert(localization.text("quitting") ~= "")
+    assert(localization.text("restart_failed") ~= "")
     assert(localization.text("page", 1, 2) ~= "")
     local consumer_labels = { en = "consumer fallback" }
     consumer_labels[expected] = "consumer translation"

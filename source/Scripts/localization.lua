@@ -6,6 +6,7 @@ local keys = {
     "page", "registered", "staged", "defaults_staged", "applied",
     "restart_mod", "restart_game", "invalid_value", "invalid_schema",
     "settings_unavailable", "text_too_long",
+    "restart_now", "quit_now", "restarting", "quitting", "restart_failed",
 }
 
 local compact = {
@@ -18,6 +19,9 @@ local compact = {
         "Applied. The consumer mod will restart.", "Applied. A game restart is required.",
         "Invalid value for %s.", "Invalid registration: %s", "Settings storage is unavailable.",
         "%s is longer than %d characters.",
+        "Save & restart game", "Save & quit game", "Saving and restarting Palworld…",
+        "Saving and closing Palworld. Start it again to load the new settings.",
+        "The restart could not start. Restart Palworld manually.",
     },
     ["zh-Hans"] = {
         "模组选项", "模组选项", "选择要配置的模组。", "没有已注册的兼容模组。",
@@ -28,6 +32,9 @@ local compact = {
         "已应用。使用方模组将重新启动。", "已应用。需要重新启动游戏。",
         "%s 的值无效。", "注册无效：%s", "设置存储不可用。",
         "%s 超过 %d 个字符。",
+        "保存并重启游戏", "保存并退出游戏", "正在保存并重启 Palworld…",
+        "正在保存并关闭 Palworld。请重新启动以加载新设置。",
+        "无法开始重启。请手动重启 Palworld。",
     },
     ["zh-Hant"] = {
         "模組選項", "模組選項", "選擇要設定的模組。", "沒有已註冊的相容模組。",
@@ -38,6 +45,9 @@ local compact = {
         "已套用。使用方模組將重新啟動。", "已套用。需要重新啟動遊戲。",
         "%s 的值無效。", "註冊無效：%s", "設定儲存不可用。",
         "%s 超過 %d 個字元。",
+        "儲存並重新啟動遊戲", "儲存並退出遊戲", "正在儲存並重新啟動 Palworld…",
+        "正在儲存並關閉 Palworld。請重新啟動以載入新設定。",
+        "無法開始重新啟動。請手動重新啟動 Palworld。",
     },
     ja = {
         "MODオプション", "MODオプション", "設定するMODを選択してください。", "対応MODが登録されていません。",
@@ -48,6 +58,9 @@ local compact = {
         "適用しました。対象MODを再起動します。", "適用しました。ゲームの再起動が必要です。",
         "%s の値が無効です。", "登録が無効です: %s", "設定を保存できません。",
         "%s は%d文字を超えています。",
+        "保存してゲームを再起動", "保存してゲームを終了", "保存して Palworld を再起動しています…",
+        "保存して Palworld を終了します。新しい設定を読み込むには再度起動してください。",
+        "再起動を開始できませんでした。Palworld を手動で再起動してください。",
     },
     fr = {
         "Options des mods", "OPTIONS DES MODS", "Choisissez un mod à configurer.", "Aucun mod compatible enregistré.",
@@ -58,6 +71,9 @@ local compact = {
         "Appliqué. Le mod utilisateur va redémarrer.", "Appliqué. Redémarrez le jeu.",
         "Valeur incorrecte pour %s.", "Enregistrement incorrect : %s", "Stockage des paramètres indisponible.",
         "%s dépasse %d caractères.",
+        "Sauvegarder et redémarrer le jeu", "Sauvegarder et quitter le jeu", "Sauvegarde et redémarrage de Palworld…",
+        "Sauvegarde et fermeture de Palworld. Relancez-le pour charger les nouveaux réglages.",
+        "Le redémarrage n'a pas pu démarrer. Redémarrez Palworld manuellement.",
     },
     it = {
         "Opzioni mod", "OPZIONI MOD", "Scegli un mod da configurare.", "Nessun mod compatibile registrato.",
@@ -68,6 +84,9 @@ local compact = {
         "Applicato. Il mod verrà riavviato.", "Applicato. È necessario riavviare il gioco.",
         "Valore non valido per %s.", "Registrazione non valida: %s", "Archivio impostazioni non disponibile.",
         "%s supera %d caratteri.",
+        "Salva e riavvia il gioco", "Salva ed esci dal gioco", "Salvataggio e riavvio di Palworld…",
+        "Salvataggio e chiusura di Palworld. Riavvialo per caricare le nuove impostazioni.",
+        "Impossibile avviare il riavvio. Riavvia Palworld manualmente.",
     },
     de = {
         "Mod-Optionen", "MOD-OPTIONEN", "Wähle eine Mod zum Konfigurieren.", "Keine kompatible Mod registriert.",
@@ -78,6 +97,9 @@ local compact = {
         "Angewendet. Die Mod wird neu gestartet.", "Angewendet. Ein Spielneustart ist erforderlich.",
         "Ungültiger Wert für %s.", "Ungültige Registrierung: %s", "Einstellungsspeicher nicht verfügbar.",
         "%s ist länger als %d Zeichen.",
+        "Speichern & Spiel neu starten", "Speichern & Spiel beenden", "Palworld wird gespeichert und neu gestartet…",
+        "Palworld wird gespeichert und beendet. Starte es erneut, um die neuen Einstellungen zu laden.",
+        "Der Neustart konnte nicht gestartet werden. Starte Palworld manuell neu.",
     },
     ["es-ES"] = {
         "Opciones de mods", "OPCIONES DE MODS", "Elige un mod para configurar.", "No hay mods compatibles registrados.",
@@ -88,6 +110,9 @@ local compact = {
         "Aplicado. El mod se reiniciará.", "Aplicado. Es necesario reiniciar el juego.",
         "Valor no válido para %s.", "Registro no válido: %s", "El almacenamiento no está disponible.",
         "%s supera %d caracteres.",
+        "Guardar y reiniciar el juego", "Guardar y salir del juego", "Guardando y reiniciando Palworld…",
+        "Guardando y cerrando Palworld. Vuelve a iniciarlo para cargar los nuevos ajustes.",
+        "No se pudo iniciar el reinicio. Reinicia Palworld manualmente.",
     },
     ["es-419"] = {
         "Opciones de mods", "OPCIONES DE MODS", "Elige un mod para configurar.", "No hay mods compatibles registrados.",
@@ -98,6 +123,9 @@ local compact = {
         "Aplicado. El mod se reiniciará.", "Aplicado. Se requiere reiniciar el juego.",
         "Valor no válido para %s.", "Registro no válido: %s", "El almacenamiento no está disponible.",
         "%s supera %d caracteres.",
+        "Guardar y reiniciar el juego", "Guardar y salir del juego", "Guardando y reiniciando Palworld…",
+        "Guardando y cerrando Palworld. Vuelve a abrirlo para cargar la nueva configuración.",
+        "No se pudo iniciar el reinicio. Reinicia Palworld manualmente.",
     },
     ["pt-BR"] = {
         "Opções de mods", "OPÇÕES DE MODS", "Escolha um mod para configurar.", "Nenhum mod compatível registrado.",
@@ -108,6 +136,9 @@ local compact = {
         "Aplicado. O mod será reiniciado.", "Aplicado. É necessário reiniciar o jogo.",
         "Valor inválido para %s.", "Registro inválido: %s", "Armazenamento indisponível.",
         "%s excede %d caracteres.",
+        "Salvar e reiniciar o jogo", "Salvar e sair do jogo", "Salvando e reiniciando o Palworld…",
+        "Salvando e fechando o Palworld. Abra-o novamente para carregar as novas configurações.",
+        "Não foi possível iniciar a reinicialização. Reinicie o Palworld manualmente.",
     },
     ru = {
         "Настройки модов", "НАСТРОЙКИ МОДОВ", "Выберите мод для настройки.", "Совместимые моды не зарегистрированы.",
@@ -118,6 +149,9 @@ local compact = {
         "Применено. Мод будет перезапущен.", "Применено. Требуется перезапуск игры.",
         "Недопустимое значение: %s.", "Недопустимая регистрация: %s", "Хранилище настроек недоступно.",
         "%s длиннее %d символов.",
+        "Сохранить и перезапустить игру", "Сохранить и выйти из игры", "Сохранение и перезапуск Palworld…",
+        "Сохранение и закрытие Palworld. Запустите игру снова, чтобы загрузить новые настройки.",
+        "Не удалось запустить перезапуск. Перезапустите Palworld вручную.",
     },
     ko = {
         "모드 옵션", "모드 옵션", "설정할 모드를 선택하세요.", "등록된 호환 모드가 없습니다.",
@@ -128,6 +162,9 @@ local compact = {
         "적용했습니다. 모드를 다시 시작합니다.", "적용했습니다. 게임을 다시 시작해야 합니다.",
         "%s 값이 올바르지 않습니다.", "등록 오류: %s", "설정 저장소를 사용할 수 없습니다.",
         "%s이(가) %d자를 초과합니다.",
+        "저장 후 게임 재시작", "저장 후 게임 종료", "Palworld를 저장하고 재시작하는 중…",
+        "Palworld를 저장하고 종료합니다. 새 설정을 불러오려면 다시 실행하세요.",
+        "재시작을 시작할 수 없습니다. Palworld를 수동으로 재시작하세요.",
     },
     id = {
         "Opsi Mod", "OPSI MOD", "Pilih mod untuk dikonfigurasi.", "Tidak ada mod kompatibel yang terdaftar.",
@@ -138,6 +175,9 @@ local compact = {
         "Diterapkan. Mod akan dimulai ulang.", "Diterapkan. Game harus dimulai ulang.",
         "Nilai tidak valid untuk %s.", "Pendaftaran tidak valid: %s", "Penyimpanan tidak tersedia.",
         "%s lebih panjang dari %d karakter.",
+        "Simpan & mulai ulang game", "Simpan & keluar dari game", "Menyimpan dan memulai ulang Palworld…",
+        "Menyimpan dan menutup Palworld. Jalankan lagi untuk memuat pengaturan baru.",
+        "Mulai ulang tidak dapat dimulai. Mulai ulang Palworld secara manual.",
     },
     th = {
         "ตัวเลือกม็อด", "ตัวเลือกม็อด", "เลือกม็อดที่ต้องการตั้งค่า", "ไม่มีม็อดที่รองรับลงทะเบียนอยู่",
@@ -148,6 +188,9 @@ local compact = {
         "ใช้แล้ว ม็อดจะเริ่มใหม่", "ใช้แล้ว ต้องเริ่มเกมใหม่",
         "ค่าไม่ถูกต้องสำหรับ %s", "การลงทะเบียนไม่ถูกต้อง: %s", "ไม่สามารถใช้ที่เก็บการตั้งค่าได้",
         "%s ยาวเกิน %d ตัวอักษร",
+        "บันทึกและรีสตาร์ทเกม", "บันทึกและออกจากเกม", "กำลังบันทึกและรีสตาร์ท Palworld…",
+        "กำลังบันทึกและปิด Palworld เปิดเกมอีกครั้งเพื่อโหลดการตั้งค่าใหม่",
+        "ไม่สามารถเริ่มการรีสตาร์ทได้ โปรดรีสตาร์ท Palworld ด้วยตนเอง",
     },
     tr = {
         "Mod Seçenekleri", "MOD SEÇENEKLERİ", "Yapılandırılacak modu seç.", "Kayıtlı uyumlu mod yok.",
@@ -158,6 +201,9 @@ local compact = {
         "Uygulandı. Mod yeniden başlatılacak.", "Uygulandı. Oyun yeniden başlatılmalı.",
         "%s için geçersiz değer.", "Geçersiz kayıt: %s", "Ayar deposu kullanılamıyor.",
         "%s, %d karakterden uzun.",
+        "Kaydet ve oyunu yeniden başlat", "Kaydet ve oyundan çık", "Palworld kaydediliyor ve yeniden başlatılıyor…",
+        "Palworld kaydediliyor ve kapatılıyor. Yeni ayarları yüklemek için yeniden başlatın.",
+        "Yeniden başlatma başlatılamadı. Palworld'ü elle yeniden başlatın.",
     },
     vi = {
         "Tùy Chọn Mod", "TÙY CHỌN MOD", "Chọn mod để cấu hình.", "Không có mod tương thích được đăng ký.",
@@ -168,6 +214,9 @@ local compact = {
         "Đã áp dụng. Mod sẽ khởi động lại.", "Đã áp dụng. Cần khởi động lại trò chơi.",
         "Giá trị không hợp lệ cho %s.", "Đăng ký không hợp lệ: %s", "Không thể dùng nơi lưu cài đặt.",
         "%s dài hơn %d ký tự.",
+        "Lưu & khởi động lại trò chơi", "Lưu & thoát trò chơi", "Đang lưu và khởi động lại Palworld…",
+        "Đang lưu và đóng Palworld. Hãy mở lại để tải cài đặt mới.",
+        "Không thể bắt đầu khởi động lại. Hãy khởi động lại Palworld theo cách thủ công.",
     },
     pl = {
         "Opcje modów", "OPCJE MODÓW", "Wybierz mod do konfiguracji.", "Brak zarejestrowanych zgodnych modów.",
@@ -178,6 +227,9 @@ local compact = {
         "Zastosowano. Mod zostanie uruchomiony ponownie.", "Zastosowano. Wymagany restart gry.",
         "Nieprawidłowa wartość dla %s.", "Nieprawidłowa rejestracja: %s", "Magazyn ustawień jest niedostępny.",
         "%s ma więcej niż %d znaków.",
+        "Zapisz i uruchom grę ponownie", "Zapisz i wyjdź z gry", "Zapisywanie i ponowne uruchamianie Palworld…",
+        "Zapisywanie i zamykanie Palworld. Uruchom grę ponownie, aby wczytać nowe ustawienia.",
+        "Nie udało się rozpocząć ponownego uruchomienia. Uruchom Palworld ponownie ręcznie.",
     },
 }
 
